@@ -82,6 +82,15 @@ export function redirectUri(cfg: AuthConfig, reqUrl: string): string {
   return `${base}/auth/callback`;
 }
 
+/**
+ * Base origin for browser-facing redirects. Prefers AUTH_URL so links use the public origin even
+ * when the server sees an internal host — Cloud Run listens on 0.0.0.0:8080, which must never leak
+ * into a Location header. Falls back to the request's own origin.
+ */
+export function appBase(cfg: AuthConfig | null, reqUrl: string): string {
+  return cfg?.baseUrl ?? new URL(reqUrl).origin;
+}
+
 /** An email may sign in if its domain is allow-listed, or it is named explicitly. */
 export function emailAllowed(cfg: AuthConfig, email: string, hostedDomain?: string | null): boolean {
   const e = email.trim().toLowerCase();

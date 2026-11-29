@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import {
   OAUTH_STATE_COOKIE,
   SESSION_COOKIE,
+  appBase,
   authConfig,
   createSessionToken,
   emailAllowed,
@@ -25,7 +26,7 @@ interface Handshake {
 
 /** Send the user back to the login page with a short error code (no sensitive detail in the URL). */
 function fail(req: NextRequest, code: string): Response {
-  const url = new URL('/login', req.url);
+  const url = new URL('/login', appBase(authConfig(), req.url));
   url.searchParams.set('error', code);
   const res = NextResponse.redirect(url);
   res.cookies.delete(OAUTH_STATE_COOKIE);
@@ -55,7 +56,7 @@ export async function GET(req: NextRequest): Promise<Response> {
 
   if (!emailAllowed(cfg, identity.email, identity.hostedDomain)) return fail(req, 'denied');
 
-  const res = NextResponse.redirect(new URL(safeNext(hs.next), req.url));
+  const res = NextResponse.redirect(new URL(safeNext(hs.next), appBase(cfg, req.url)));
   res.cookies.set(
     SESSION_COOKIE,
     await createSessionToken(cfg, { email: identity.email, name: identity.name, picture: identity.picture }),

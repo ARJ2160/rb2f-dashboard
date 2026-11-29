@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
-import { SESSION_COOKIE, authConfig, verifySessionToken } from '@/lib/auth';
+import { SESSION_COOKIE, appBase, authConfig, verifySessionToken } from '@/lib/auth';
 
 /**
  * Page gate: every request for a page must carry a valid session, otherwise it is bounced to /login
@@ -25,9 +25,7 @@ export async function middleware(req: NextRequest): Promise<Response> {
   const session = token ? await verifySessionToken(cfg, token) : null;
   if (session) return NextResponse.next();
 
-  const url = req.nextUrl.clone();
-  url.pathname = '/login';
-  url.search = '';
+  const url = new URL('/login', appBase(cfg, req.url));
   url.searchParams.set('next', pathname + req.nextUrl.search);
   return NextResponse.redirect(url);
 }
