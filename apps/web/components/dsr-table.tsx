@@ -58,13 +58,7 @@ export function ChannelSplit({ data }: { data: DsrResponse }) {
             Ad Sales {fmtMoney(c.adSales)} · ACoS {c.adSales ? fmtPct((c.spend / c.adSales) * 100) : '—'}
           </div>
           {c.days > 0 && (
-            <div className={`stat-desc ${c.campaignDays ? 'text-warn' : ''}`}>
-              {c.campaignDays === 0
-                ? c.channel === 'sb'
-                  ? 'Source: SB Attributed Purchases (spend prorated)'
-                  : 'Source: Advertised Product'
-                : `${c.campaignDays} day(s) from campaign report`}
-            </div>
+            <div className="stat-desc">Source: Campaign report</div>
           )}
         </div>
       ))}
