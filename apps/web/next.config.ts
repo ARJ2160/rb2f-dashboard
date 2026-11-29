@@ -13,7 +13,7 @@ const securityHeaders = [
       "script-src 'self' 'unsafe-inline'",
       "style-src 'self' 'unsafe-inline'",
       // Amazon product images for the ASIN hover preview (loaded by ASIN).
-      "img-src 'self' data: blob: https://images-na.ssl-images-amazon.com https://m.media-amazon.com",
+      "img-src 'self' data: blob: https://images-na.ssl-images-amazon.com https://m.media-amazon.com https://*.googleusercontent.com",
       "font-src 'self' data:",
       "connect-src 'self'",
       "object-src 'none'",

@@ -3,6 +3,8 @@ import { Agent as HttpsAgent, request as httpsRequest } from 'node:https';
 import { Readable } from 'node:stream';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 
+import { SESSION_COOKIE, authConfig, parseCookies, verifySessionToken, type AuthConfig } from './auth';
+
 /**
  * Server-side half of every /api/* call the browser makes (see app/api/[...path]/route.ts): the request
  * is forwarded to the API service, so the browser only ever talks to this app (same origin, no CORS).
@@ -205,6 +207,17 @@ function clientIp(headers: Headers): string | null {
   return parts.at(-1) ?? null;
 }
 
+/**
+ * Verified email from the app's own session cookie — the new source of truth once Google sign-in is
+ * live (replacing the IAP assertion). Null when there is no valid session.
+ */
+async function sessionEmail(cfg: AuthConfig, headers: Headers): Promise<string | null> {
+  const token = parseCookies(headers.get('cookie'))[SESSION_COOKIE];
+  if (!token) return null;
+  const session = await verifySessionToken(cfg, token);
+  return session?.email ?? null;
+}
+
 // ── Proxy ──
 
 const json = (status: number, error: string) =>
@@ -219,7 +232,12 @@ export async function proxyToApi(req: Request, path: string[]): Promise<Response
     const v = req.headers.get(name);
     if (v) headers[name] = v;
   }
-  const email = await signedInEmail(req.headers);
+  // Prefer the app session; fall back to IAP during the cutover window (design step 3: sign-in
+  // works with IAP still on). When sign-in is configured, an unauthenticated /api call is rejected.
+  const authCfg = authConfig();
+  let email = authCfg ? await sessionEmail(authCfg, req.headers) : null;
+  if (!email) email = await signedInEmail(req.headers);
+  if (authCfg && !email) return json(401, 'Not signed in.');
   if (email) headers['x-user-email'] = email;
   const ip = clientIp(req.headers);
   if (ip) headers['x-forwarded-for'] = ip;
