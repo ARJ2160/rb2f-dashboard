@@ -10,8 +10,8 @@ import {
 import { sql } from 'drizzle-orm';
 
 import { db } from '../db/client';
-import { getAdMetrics } from './ad-metrics';
 import { getAdsByAsin } from './asin-ads';
+import { campaignKeySql } from './filters';
 import { piActive } from './pi-sales';
 
 const MISSING = '(missing ASIN)';
@@ -58,13 +58,33 @@ export async function getCategoryView(
         left join products p on p.profile_id = s.profile_id and p.asin = s.asin
         where s.profile_id = ${profileId} and s.date between ${from} and ${to}
         group by s.asin`);
-  const [sales, ads, cats, dayAds] = await Promise.all([
+  const [sales, asinAds, cats, catAds] = await Promise.all([
     salesQuery,
     getAdsByAsin(profileId, from, to),
     db.execute<{ asin: string; category: string | null; title: string | null }>(
       sql`select asin, mapper_category as category, coalesce(mapper_title, report_title) as title from products where profile_id = ${profileId}`
     ),
-    getAdMetrics(profileId, from, to),
+    // Category-level ad metrics: SP/SB/SD Campaign reports mapped to a category
+    // via the campaign mapper (campaign_dims). Orders stand in for ad units.
+    db.execute<{
+      category: string;
+      impressions: string;
+      clicks: string;
+      spend: string;
+      ad_sales: string;
+      ad_units: string;
+    }>(sql`
+      select coalesce(cd.category, 'Unmapped') as category,
+             coalesce(sum(c.impressions), 0) as impressions,
+             coalesce(sum(c.clicks), 0) as clicks,
+             coalesce(sum(c.spend), 0) as spend,
+             coalesce(sum(c.ad_sales), 0) as ad_sales,
+             coalesce(sum(c.ad_units), 0) as ad_units
+      from daily_campaign_ads c
+      left join campaign_dims cd
+        on cd.profile_id = c.profile_id and cd.campaign_key = ${campaignKeySql('c.campaign_name')}
+      where c.profile_id = ${profileId} and c.date between ${from} and ${to}
+      group by 1`),
   ]);
 
   const catOf = new Map(cats.map((c) => [c.asin, c.category]));
@@ -94,19 +114,29 @@ export async function getCategoryView(
     v.base = addDsrBase(v.base, b);
     addAsin(r.asin, b);
   }
-  for (const [asin, a] of ads) {
-    const v = slot(category(asin));
-    v.asins.add(asin);
-    const b = {
+  // ASIN drill-down ad columns: Advertised Product / SB Attributed per ASIN.
+  // These feed only the per-ASIN table below, never the category-row totals.
+  for (const [asin, a] of asinAds) {
+    addAsin(asin, {
       ...emptyDsrBase(),
       impressions: a.impressions,
       clicks: a.clicks,
       spends: a.spend,
       adSales: a.adSales,
       adUnits: a.adUnits,
-    };
-    v.base = addDsrBase(v.base, b);
-    addAsin(asin, b);
+    });
+  }
+  // Category-row ad columns: campaign reports mapped to category (campaign mapper).
+  for (const r of catAds) {
+    const v = slot(r.category);
+    v.base = addDsrBase(v.base, {
+      ...emptyDsrBase(),
+      impressions: Number(r.impressions),
+      clicks: Number(r.clicks),
+      spends: Number(r.spend),
+      adSales: Number(r.ad_sales),
+      adUnits: Number(r.ad_units),
+    });
   }
 
   let total = emptyDsrBase();
@@ -133,16 +163,15 @@ export async function getCategoryView(
     notes.push(
       `${unvalued} Vendor shipped unit(s) have no selling price in the mapper — counted in Units, not Sales.`
     );
-  if (dayAds.sbUnallocatedSpend > 0.5)
+  const adSpendTotal = catAds.reduce((a, r) => a + Number(r.spend), 0);
+  if (adSpendTotal > 0.5)
     notes.push(
-      `₹${dayAds.sbUnallocatedSpend.toFixed(2)} SB spend on campaign-days with no attributed purchase can't be given to a category (rule book §5).`
+      'Category ad columns come from the SP/SB/SD Campaign reports mapped by the campaign mapper; the ASIN table below uses the Advertised Product / SB Attributed reports, so per-ASIN ad totals need not sum exactly to the category row.'
     );
-  let campaignOnly = 0;
-  for (const m of dayAds.byDate.values())
-    for (const v of Object.values(m)) if (v?.source === 'campaign') campaignOnly += v.spend;
-  if (campaignOnly > 0.5)
+  const unmappedAds = catAds.find((r) => r.category === 'Unmapped');
+  if (unmappedAds && Number(unmappedAds.spend) > 0.5)
     notes.push(
-      `₹${campaignOnly.toFixed(2)} spend comes only from campaign reports (no Advertised Product / SB Attributed Purchases for those days) and can't be split by category.`
+      `₹${Number(unmappedAds.spend).toFixed(2)} ad spend is on campaigns with no campaign-mapper category ("Unmapped") — add them to the campaign mapper to split by category.`
     );
 
   const allAsins = [...perAsin.entries()]

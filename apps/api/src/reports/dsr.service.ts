@@ -31,7 +31,7 @@ type SalesDayRow = {
  *   Sales / Units   = Seller Central + Vendor Central (summed per §4; a brand
  *                     with only one source simply has only those rows)
  *   Page Views      = Seller "Page Views - Total" + Vendor "Glance Views"
- *   Ad metrics      = SP + SB + SD, ASIN-level sources (see ad-metrics.ts)
+ *   Ad metrics      = SP + SB + SD Campaign reports (see ad-metrics.ts); Ad Units = orders
  *   Ratios          = derived from the day's sums
  *
  * TOTAL sums every day; AVG = TOTAL ÷ days in range (ratios recomputed from
@@ -154,35 +154,13 @@ export async function getDsr(
   const notes: string[] = [];
   if (category) {
     notes.push(
-      `Category "${category}": sales of its ASINs (ASIN mapper); SP/SD ads of its ASINs; SB ad sales of its ASINs with spend prorated by attributed-sales share; days using the campaign-report fallback count campaigns whose category is "${category}".`
+      `Category "${category}": Sales/Units are its ASINs' (ASIN mapper); ad metrics are from the SP/SB/SD Campaign reports of campaigns mapped to "${category}" (campaign mapper).`
     );
   }
   const missingChannels = byChannel.filter((c) => c.days === 0).map((c) => c.channel.toUpperCase());
   if (adDays && missingChannels.length) {
     notes.push(
       `No ${missingChannels.join(' / ')} ad data in this range — upload those reports for these dates.`
-    );
-  }
-  const fallback = byChannel.filter((c) => c.campaignDays > 0);
-  if (fallback.length) {
-    notes.push(
-      `ASIN-level report missing on some days, campaign report used instead: ${fallback
-        .map((c) => `${c.channel.toUpperCase()} ${c.campaignDays} day(s)`)
-        .join(', ')}. Upload ${fallback
-        .map((c) =>
-          c.channel === 'sb' ? 'SB Attributed Purchases' : `${c.channel.toUpperCase()} Advertised Product`
-        )
-        .join(' / ')} for those dates to follow the rule book exactly.`
-    );
-  }
-  if (ads.sbUnallocatedSpend > 0.5) {
-    notes.push(
-      `₹${ads.sbUnallocatedSpend.toFixed(2)} of SB spend sits on campaign-days with no attributed purchases and can't be allocated to an ASIN, so it isn't in Spends (rule book §5 — expected undercount, not a bug).`
-    );
-  }
-  if (ads.sbUnmatchedCampaigns > 0) {
-    notes.push(
-      `${ads.sbUnmatchedCampaigns} SB attributed campaign-day(s) have no matching SB Campaign report row — their spend is 0. Upload the SB Campaign report for those dates.`
     );
   }
   const partial = byChannel.filter((c) => c.days > 0 && c.days < dates.length);
