@@ -148,6 +148,13 @@
       "when": 1795618043728,
       "tag": "0020_glamorous_deathbird",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796047700235,
+      "tag": "0021_left_captain_universe",
+      "breakpoints": true
     }
   ]
 }
