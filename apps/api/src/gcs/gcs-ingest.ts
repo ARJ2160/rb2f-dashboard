@@ -13,7 +13,7 @@
 import { env } from '../config/env';
 import { detectReport } from '../blinkit/ingestion/detect-report';
 import { readBlinkitWorkbook } from '../blinkit/ingestion/sheet-reader';
-import { GcsClient, READ_WRITE_SCOPE } from './gcs-client';
+import { GcsClient, GcsError, READ_WRITE_SCOPE } from './gcs-client';
 import { toUtf8Csv } from './warehouse';
 import type { Marketplace } from './paths';
 
@@ -543,7 +543,7 @@ export async function uploadFilesToGcs(
         objectName: name,
         size: file.buffer.length,
         status: 'error',
-        message: (err as Error).message,
+        message: err instanceof GcsError ? err.message : 'Upload failed — please retry.',
       });
     }
   }
@@ -628,7 +628,7 @@ export async function uploadBulkToGcs(
         objectName: name,
         size: it.buffer.length,
         status: 'error',
-        message: (err as Error).message,
+        message: err instanceof GcsError ? err.message : 'Upload failed — please retry.',
       });
     }
   }

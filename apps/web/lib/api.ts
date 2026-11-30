@@ -35,8 +35,9 @@ export const API_URL = '';
 async function json<T>(res: Response): Promise<T> {
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const msg = (body as { error?: string }).error ?? `Request failed (${res.status})`;
-    throw new Error(msg);
+    const b = body as { error?: string; requestId?: string };
+    const msg = b.error ?? `Request failed (${res.status})`;
+    throw new Error(b.requestId ? msg + ' (ref ' + b.requestId + ')' : msg);
   }
   return body as T;
 }

@@ -183,7 +183,13 @@ export async function getBrands(
   try {
     folders = await listBrandFolders(refresh);
   } catch (err) {
-    return { ...base, configured: true, brands: [], error: (err as Error).message };
+    log.error('Listing brand folders failed', { err });
+    return {
+      ...base,
+      configured: true,
+      brands: [],
+      error: err instanceof GcsError ? err.message : 'Could not list brands from the warehouse right now.',
+    };
   }
 
   const stats = await db
