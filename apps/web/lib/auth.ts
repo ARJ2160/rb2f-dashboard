@@ -67,15 +67,6 @@ export function authConfig(): AuthConfig | null {
   return cachedConfig;
 }
 
-/**
- * Whether the session gate is active. Off until Google sign-in is configured, so the code can
- * be deployed (or run locally) without locking anyone out — the same "no-op until ready" stance
- * the API takes with AUTH_RBAC_ENFORCED.
- */
-export function authEnforced(): boolean {
-  return authConfig() !== null;
-}
-
 /** redirect_uri registered with Google. Prefers AUTH_URL; falls back to the request's own origin. */
 export function redirectUri(cfg: AuthConfig, reqUrl: string): string {
   const base = cfg.baseUrl ?? new URL(reqUrl).origin;
@@ -207,14 +198,6 @@ export async function verifySessionToken(
 }
 
 // ── OAuth: authorization URL ──
-
-export interface Handshake {
-  state: string;
-  nonce: string;
-  verifier: string;
-  /** Where to send the user after a successful sign-in (same-origin path). */
-  next: string;
-}
 
 export function buildAuthUrl(
   cfg: AuthConfig,
@@ -393,7 +376,10 @@ export async function verifyBlob<T>(secret: string, token: string | undefined): 
 
 /** Only allow post-login redirects to a same-origin path, never an absolute URL (open-redirect guard). */
 export function safeNext(next: string | null | undefined): string {
-  if (!next) return '/';
-  if (!next.startsWith('/') || next.startsWith('//')) return '/';
+  if (!next || !next.startsWith('/')) return '/';
+  // Reject protocol-relative (`//`) and backslash (`/\`) forms: for http(s) the URL parser treats
+  // backslashes as slashes, so `/\\evil.com` would resolve to another origin. Also reject control
+  // characters, which browsers can strip to smuggle a leading `//`.
+  if (/^\/[/\\]/.test(next) || /[\u0000-\u001f]/.test(next)) return '/';
   return next;
 }

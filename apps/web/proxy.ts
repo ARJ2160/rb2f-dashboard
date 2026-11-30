@@ -12,7 +12,7 @@ import { SESSION_COOKIE, appBase, authConfig, verifySessionToken } from '@/lib/a
  * JSON instead of an HTML redirect, which is what a fetch() expects. `/auth/*` and `/login` must stay
  * reachable without a session.
  */
-export async function middleware(req: NextRequest): Promise<Response> {
+export async function proxy(req: NextRequest): Promise<Response> {
   const cfg = authConfig();
   if (!cfg) return NextResponse.next();
 
