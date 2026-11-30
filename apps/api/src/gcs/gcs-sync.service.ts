@@ -26,7 +26,8 @@ import { ingestMeeshoFile } from '../meesho/ingest';
 import { GcsClient, GcsError, type GcsObject } from './gcs-client';
 import { deleteBrandFiles } from './gcs-ingest';
 import { ingestWarehouseFile } from './warehouse-ingest';
-import { createSyncJob, latestSyncJob, patchSyncJob } from './sync-jobs.store';
+import { createSyncJob, latestSyncJob, patchSyncJob, runningSyncJob } from './sync-jobs.store';
+import { dispatchSyncJob } from './sync-dispatch';
 import {
   brandFoldersFromPrefixes,
   ingestableObjects,
@@ -264,34 +265,63 @@ export async function startSync(
   force = false,
   marketplace: Marketplace = 'amazon',
   startedBy = 'system',
-  awaitCompletion = false
+  awaitCompletion = false,
+  /** Set only by the dispatched Cloud Run Job: the pre-created sync_jobs row it should write to. */
+  existingJobId?: string
 ): Promise<GcsSyncJob> {
   const key = jobKey(marketplace, brand);
-  const running = jobs.get(key);
-  if (running?.state === 'running') return running;
 
-  // Re-ingest is the heavier action: it waits for both cooldowns.
-  const wait = force
-    ? Math.max(reingestCooldown.remainingMs(key), syncCooldown.remainingMs(key))
-    : syncCooldown.remainingMs(key);
-  if (wait > 0) {
-    throw new SyncRefusedError(
-      force
-        ? `"Re-ingest all" ran for ${brand} recently — it is available again in ${formatWait(wait)}.`
-        : `${brand} was just synced — you can sync it again in ${formatWait(wait)}.`,
-      wait
-    );
+  // The assigned job runner skips the gate — the API already deduped and cooled down at dispatch.
+  if (!existingJobId) {
+    const running = (await runningSyncJob(brand, marketplace)) ?? jobs.get(key);
+    if (running?.state === 'running') return running;
+
+    // Re-ingest is the heavier action: it waits for both cooldowns.
+    const wait = force
+      ? Math.max(reingestCooldown.remainingMs(key), syncCooldown.remainingMs(key))
+      : syncCooldown.remainingMs(key);
+    if (wait > 0) {
+      throw new SyncRefusedError(
+        force
+          ? `"Re-ingest all" ran for ${brand} recently — it is available again in ${formatWait(wait)}.`
+          : `${brand} was just synced — you can sync it again in ${formatWait(wait)}.`,
+        wait
+      );
+    }
+    refuseIfBusy();
   }
-  refuseIfBusy();
 
   const folder = await findBrand(brand);
-  // Another request may have started this brand while the folder was looked up.
-  const again = jobs.get(key);
-  if (again?.state === 'running') return again;
-  refuseIfBusy();
 
+  if (!existingJobId) {
+    // Another request may have started this brand while the folder was looked up.
+    const again = (await runningSyncJob(brand, marketplace)) ?? jobs.get(key);
+    if (again?.state === 'running') return again;
+    refuseIfBusy();
+
+    // Production: hand the parse to an isolated Cloud Run Job instead of running it in this request.
+    if (env.onCloudRun) {
+      const jobId = await createSyncJob({ brand, marketplace, profileId: folder.profileId, force, startedBy });
+      try {
+        await dispatchSyncJob({ jobId, brand, marketplace, force, startedBy });
+      } catch (err) {
+        await patchSyncJob(jobId, {
+          state: 'error',
+          message: 'Could not start the sync worker — try again in a moment.',
+          finishedAt: new Date(),
+        }).catch(() => {});
+        throw err instanceof GcsError ? err : new GcsError('Could not start the sync worker.', 502);
+      }
+      syncCooldown.start(key, env.SYNC_COOLDOWN_SEC * 1000);
+      if (force) reingestCooldown.start(key, env.REINGEST_COOLDOWN_MIN * 60_000);
+      return newJob(folder, force, marketplace, startedBy);
+    }
+  }
+
+  // Dev, or the dispatched job itself: run in this process.
   const job = newJob(folder, force, marketplace, startedBy);
   jobs.set(key, job);
+  if (existingJobId) persistedId.set(job, existingJobId);
   if (awaitCompletion) await execute(job, folder, marketplace);
   else void execute(job, folder, marketplace);
   return job;
@@ -336,19 +366,21 @@ async function execute(job: GcsSyncJob, folder: BrandFolder, marketplace: Market
   const t0 = Date.now();
   const key = jobKey(marketplace, job.brand);
   log.info('GCS sync started', { brand: job.brand, marketplace, force: job.force, user: job.startedBy });
-  try {
-    persistedId.set(
-      job,
-      await createSyncJob({
-        brand: job.brand,
-        marketplace,
-        profileId: job.profileId,
-        force: job.force,
-        startedBy: job.startedBy ?? 'system',
-      })
-    );
-  } catch (err) {
-    log.warn('could not create sync-job row', { err, brand: job.brand });
+  if (!persistedId.has(job)) {
+    try {
+      persistedId.set(
+        job,
+        await createSyncJob({
+          brand: job.brand,
+          marketplace,
+          profileId: job.profileId,
+          force: job.force,
+          startedBy: job.startedBy ?? 'system',
+        })
+      );
+    } catch (err) {
+      log.warn('could not create sync-job row', { err, brand: job.brand });
+    }
   }
   let unlock: (() => Promise<void>) | null = null;
   try {

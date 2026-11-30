@@ -26,7 +26,7 @@ async function main(): Promise<number> {
     return 2;
   }
   try {
-    const job = await startSync(brand, force, marketplace, startedBy, true);
+    const job = await startSync(brand, force, marketplace, startedBy, true, process.env.SYNC_JOB_ID);
     log.info('sync-run finished', {
       brand,
       marketplace,

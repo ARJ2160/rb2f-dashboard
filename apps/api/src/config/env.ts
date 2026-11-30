@@ -68,6 +68,14 @@ const EnvSchema = z.object({
   /** "Re-ingest all" (re-processes every file) can run once per brand in this many minutes. */
   REINGEST_COOLDOWN_MIN: z.coerce.number().int().min(0).default(30),
 
+  // Sync job (Cloud Run Job dispatched by /api/gcs/sync in production)
+  /** Name of the Cloud Run Job that runs a brand sync. */
+  SYNC_JOB_NAME: z.string().trim().default('amz-dash-sync'),
+  /** GCP project id for the Cloud Run Admin API; read from the metadata server when unset. */
+  GCP_PROJECT: z.string().trim().optional(),
+  /** GCP region of the sync job; read from the metadata server when unset. */
+  GCP_REGION: z.string().trim().optional(),
+
   // ── Blinkit ──
   /** JSON object of extra category aliases, e.g. {"gift box":"Gift Hamper"}. */
   BK_CATEGORY_ALIASES: z.string().trim().optional(),
