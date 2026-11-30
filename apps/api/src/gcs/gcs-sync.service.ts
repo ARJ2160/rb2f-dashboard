@@ -26,6 +26,7 @@ import { ingestMeeshoFile } from '../meesho/ingest';
 import { GcsClient, GcsError, type GcsObject } from './gcs-client';
 import { deleteBrandFiles } from './gcs-ingest';
 import { ingestWarehouseFile } from './warehouse-ingest';
+import { createSyncJob, latestSyncJob, patchSyncJob } from './sync-jobs.store';
 import {
   brandFoldersFromPrefixes,
   ingestableObjects,
@@ -159,6 +160,32 @@ export async function deleteBrand(
 // ── Jobs (in memory; the ledger table is the durable record) ──
 
 const jobs = new Map<string, GcsSyncJob>();
+
+/** DB row id for each in-memory job, so its progress is mirrored to the sync_jobs table the UI polls. */
+const persistedId = new WeakMap<GcsSyncJob, string>();
+
+/** Best-effort snapshot of the in-memory job to its sync_jobs row (never throws). */
+async function persistJob(job: GcsSyncJob): Promise<void> {
+  const id = persistedId.get(job);
+  if (!id) return;
+  try {
+    await patchSyncJob(id, {
+      state: job.state,
+      filesTotal: job.filesTotal,
+      filesDone: job.filesDone,
+      current: job.current,
+      stored: job.stored,
+      skipped: job.skipped,
+      unchanged: job.unchanged,
+      failed: job.failed,
+      message: job.message,
+      finishedAt: job.finishedAt ? new Date(job.finishedAt) : null,
+      results: job.results,
+    });
+  } catch (err) {
+    log.warn('could not persist sync-job progress', { err, brand: job.brand });
+  }
+}
 const jobKey = (m: Marketplace, brand: string) => `${m}:${brand}`;
 const syncCooldown = new Cooldowns();
 const reingestCooldown = new Cooldowns();
@@ -204,18 +231,22 @@ export async function getBrands(
     .groupBy(gcsObjects.profileId);
   const byProfile = new Map(stats.map((s) => [s.profileId, s]));
 
-  const brands: GcsBrand[] = folders.map((f) => {
-    const s = byProfile.get(f.profileId);
-    const key = jobKey(marketplace, f.brand);
-    return {
-      ...f,
-      lastSyncedAt: s?.lastSyncedAt ? new Date(s.lastSyncedAt).toISOString() : null,
-      filesSynced: s?.files ?? 0,
-      job: jobs.get(key) ?? null,
-      syncAvailableAt: syncCooldown.availableAt(key),
-      reingestAvailableAt: reingestCooldown.availableAt(key),
-    };
-  });
+  const brands: GcsBrand[] = await Promise.all(
+    folders.map(async (f) => {
+      const s = byProfile.get(f.profileId);
+      const key = jobKey(marketplace, f.brand);
+      return {
+        ...f,
+        lastSyncedAt: s?.lastSyncedAt ? new Date(s.lastSyncedAt).toISOString() : null,
+        filesSynced: s?.files ?? 0,
+        // Prefer the persisted job (a sync may run in the isolated Cloud Run Job, a different process);
+        // fall back to this instance's in-memory job for the brief window before its first write.
+        job: (await latestSyncJob(f.brand, marketplace)) ?? jobs.get(key) ?? null,
+        syncAvailableAt: syncCooldown.availableAt(key),
+        reingestAvailableAt: reingestCooldown.availableAt(key),
+      };
+    })
+  );
   return {
     ...base,
     configured: true,
@@ -305,6 +336,20 @@ async function execute(job: GcsSyncJob, folder: BrandFolder, marketplace: Market
   const t0 = Date.now();
   const key = jobKey(marketplace, job.brand);
   log.info('GCS sync started', { brand: job.brand, marketplace, force: job.force, user: job.startedBy });
+  try {
+    persistedId.set(
+      job,
+      await createSyncJob({
+        brand: job.brand,
+        marketplace,
+        profileId: job.profileId,
+        force: job.force,
+        startedBy: job.startedBy ?? 'system',
+      })
+    );
+  } catch (err) {
+    log.warn('could not create sync-job row', { err, brand: job.brand });
+  }
   let unlock: (() => Promise<void>) | null = null;
   try {
     unlock = await lockBrand(key);
@@ -318,6 +363,7 @@ async function execute(job: GcsSyncJob, folder: BrandFolder, marketplace: Market
     finishWithError(job, err);
   } finally {
     await unlock?.();
+    await persistJob(job);
   }
   // Cooldowns start after failures too, so a failing sync can't be re-run in a tight loop.
   syncCooldown.start(key, env.SYNC_COOLDOWN_SEC * 1000);
@@ -402,6 +448,7 @@ async function runSync(
       ? blinkitSyncOrder(listed, prefix)
       : syncOrder(listed, prefix);
   job.filesTotal = objects.length;
+  await persistJob(job);
   if (objects.length === 0) {
     job.message = `No .csv / .xlsx files under gs://${env.GCS_BUCKET}/${prefix}`;
   }
@@ -455,6 +502,7 @@ async function runSync(
     else if (result.status === 'unchanged') job.unchanged++;
     else if (result.status === 'error') job.failed++;
     else job.skipped++;
+    await persistJob(job);
   }
 
   job.current = null;
