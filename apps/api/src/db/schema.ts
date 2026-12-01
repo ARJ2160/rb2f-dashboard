@@ -11,6 +11,7 @@ import {
   boolean,
   jsonb,
 } from 'drizzle-orm/pg-core';
+import type { GcsFileResult } from '@dash/shared';
 
 /**
  * Storage model: one row per (profile, date, grain-key, source).
@@ -583,3 +584,42 @@ export * from '../meesho/schema';
 // ── Amazon Inventory / PO / Shipment (brands, dim_warehouse, vc_* / sc_*) ──
 export * from '../ops/schema';
 export * from '../ops/sc-schema';
+
+/**
+ * One row per sync run (manual "Sync now", "Re-ingest all", the scheduled sweep, or a dispatched Cloud
+ * Run Job). The worker — in-process in dev, an isolated Cloud Run Job in prod — writes its progress here;
+ * the API and the UI read it (getBrands / the poll), so job state survives across processes and restarts.
+ */
+export const syncJobs = pgTable(
+  'sync_jobs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    brand: text('brand').notNull(),
+    /** 'amazon' | 'blinkit' | … — the <brand>/<marketplace>/ folder being synced. */
+    marketplace: text('marketplace').notNull(),
+    profileId: text('profile_id').notNull(),
+    /** 'running' | 'done' | 'error' */
+    state: text('state').notNull().default('running'),
+    /** Email of whoever started it, or 'scheduled' for the auto-sync. */
+    startedBy: text('started_by'),
+    force: boolean('force').notNull().default(false),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+    /** Bumped on every progress write, so a crashed worker's row can be spotted as stale. */
+    heartbeatAt: timestamp('heartbeat_at', { withTimezone: true }).notNull().defaultNow(),
+    filesTotal: integer('files_total').notNull().default(0),
+    filesDone: integer('files_done').notNull().default(0),
+    current: text('current'),
+    stored: integer('stored').notNull().default(0),
+    skipped: integer('skipped').notNull().default(0),
+    unchanged: integer('unchanged').notNull().default(0),
+    failed: integer('failed').notNull().default(0),
+    message: text('message'),
+    /** Per-file results (GcsFileResult[]). */
+    results: jsonb('results').$type<GcsFileResult[]>().notNull().default([]),
+  },
+  (t) => [
+    index('sync_jobs_brand_mkt_started_idx').on(t.brand, t.marketplace, t.startedAt),
+    index('sync_jobs_state_idx').on(t.state),
+  ]
+);

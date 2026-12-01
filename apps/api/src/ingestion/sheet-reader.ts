@@ -63,6 +63,9 @@ export function readWorkbook(buffer: Buffer, opts: { maxRows?: number } = {}): S
     cellDates: false,
     cellNF: false,
     cellStyles: false,
+    // Dense mode stores each sheet as a 2-D array instead of an address-keyed cell map — markedly
+    // less memory (and faster sheet_to_json) for the large, fully-populated report sheets we parse.
+    dense: true,
     raw: !isSpreadsheetBinary(buffer),
     // Header-only preview: lets the pipeline identify a 30 MB search-term
     // export (and skip it) without parsing every row.
