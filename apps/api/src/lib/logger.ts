@@ -11,8 +11,29 @@ type Fields = Record<string, unknown> & { err?: unknown };
 
 const SEVERITY: Record<Level, string> = { debug: 'DEBUG', info: 'INFO', warn: 'WARNING', error: 'ERROR' };
 
-function describe(err: unknown): { error?: string; stack?: string } {
-  if (err instanceof Error) return { error: err.message, ...(err.stack ? { stack: err.stack } : {}) };
+/**
+ * Follow `.cause` (e.g. Drizzle wraps the postgres.js error) so the real reason —
+ * "canceling statement due to statement timeout [57014]" — is not lost behind the wrapper's message.
+ */
+function causeChain(err: unknown): string | undefined {
+  const seen = new Set<unknown>();
+  const parts: string[] = [];
+  let cur: unknown = (err as { cause?: unknown }).cause;
+  while (cur && !seen.has(cur) && parts.length < 4) {
+    seen.add(cur);
+    const code = (cur as { code?: unknown }).code;
+    const message = cur instanceof Error ? cur.message : String(cur);
+    parts.push(typeof code === 'string' && code ? `${message} [${code}]` : message);
+    cur = (cur as { cause?: unknown }).cause;
+  }
+  return parts.length ? parts.join(' <- ') : undefined;
+}
+
+function describe(err: unknown): { error?: string; stack?: string; cause?: string } {
+  if (err instanceof Error) {
+    const cause = causeChain(err);
+    return { error: err.message, ...(err.stack ? { stack: err.stack } : {}), ...(cause ? { cause } : {}) };
+  }
   return err === undefined ? {} : { error: String(err) };
 }
 
@@ -32,6 +53,7 @@ function write(level: Level, message: string, fields: Fields = {}): void {
     message: e.stack ? `${message}\n${e.stack}` : message,
     ...rest,
     ...(e.error ? { error: e.error } : {}),
+    ...(e.cause ? { cause: e.cause } : {}),
   };
   let line: string;
   try {

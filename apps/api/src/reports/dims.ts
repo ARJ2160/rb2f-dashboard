@@ -1,6 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm';
 
-import { db } from '../db/client';
+import { db, type Tx } from '../db/client';
 import { log } from '../lib/logger';
 
 /** Campaign join key used everywhere (matches campaignKeyOf in the mapper parser). */
@@ -55,12 +55,11 @@ export function termClassJoin(alias: string): SQL {
   return sql`left join search_term_classes tc on tc.profile_id = ${sql.raw(alias)}.profile_id and tc.search_term = ${sql.raw(alias)}.search_term`;
 }
 
-/** Rebuild the per-term Branded / Competitor / Generic lookup. */
-export async function refreshTermClasses(profileId: string): Promise<void> {
-  const regex = brandRegex(await getBrandTerms(profileId));
+/** Rebuild the per-term Branded / Competitor / Generic lookup (runs inside the rebuild transaction). */
+export async function refreshTermClasses(tx: Tx, profileId: string, regex: string): Promise<void> {
   const t = sql.raw('d');
-  await db.execute(sql`delete from search_term_classes where profile_id = ${profileId}`);
-  await db.execute(sql`
+  await tx.execute(sql`delete from search_term_classes where profile_id = ${profileId}`);
+  await tx.execute(sql`
     insert into search_term_classes (profile_id, search_term, branding)
     select ${profileId}, d.search_term, ${termClassSql(sql`${t}.search_term`, profileId, regex)}
     from (select distinct search_term from daily_search_terms where profile_id = ${profileId}) d`);
@@ -95,9 +94,9 @@ const MAPPER_TARGETING = sql`case upper(btrim(coalesce(cm.targeting, '')))
  * Rebuild campaign_dims for a profile. Run after every upload batch and after
  * brand-term changes. See the campaign_dims schema comment for each rule.
  */
-export async function refreshCampaignDims(profileId: string): Promise<number> {
+export async function refreshCampaignDims(tx: Tx, profileId: string): Promise<number> {
   const st = sql.raw('st');
-  const rows = await db.execute<{ n: string }>(sql`
+  const rows = await tx.execute<{ n: string }>(sql`
     with keys as (
       select ${ck('campaign_name')} as k, min(campaign_name) as name, min(channel) as channel from (
         select campaign_name, channel from daily_campaign_ads where profile_id = ${profileId}
@@ -175,13 +174,30 @@ export async function refreshCampaignDims(profileId: string): Promise<number> {
   return Number(rows[0]?.n ?? 0);
 }
 
-/** Wipe + rebuild in one transaction-less step (dims are derived, so a crash just means a re-run). */
+/**
+ * Wipe + rebuild campaign_dims (and the search-term classes it reads) for a
+ * profile, atomically: the term-classes refresh, the campaign_dims delete and
+ * the insert run in ONE transaction, so a timeout or crash rolls the whole
+ * thing back and the previous dims survive — never an empty campaign_dims that
+ * makes every later report re-trigger a doomed rebuild.
+ *
+ * The rebuild is a heavy maintenance query (it scans every row of the profile
+ * across the fact tables), so it gets its own work_mem and statement_timeout
+ * via SET LOCAL — room to stay off disk and finish — without loosening the
+ * short timeout that keeps interactive report queries honest.
+ */
 export async function rebuildCampaignDims(profileId: string): Promise<number> {
   if (!(await getBrandTerms(profileId)).length) await seedBrandTerms(profileId);
-  await refreshTermClasses(profileId);
-  await db.execute(sql`delete from campaign_dims where profile_id = ${profileId}`);
-  const n = await refreshCampaignDims(profileId);
+  const regex = brandRegex(await getBrandTerms(profileId));
+  const n = await db.transaction(async (tx: Tx) => {
+    await tx.execute(sql`set local work_mem = '128MB'`);
+    await tx.execute(sql`set local statement_timeout = '300s'`);
+    await refreshTermClasses(tx, profileId, regex);
+    await tx.execute(sql`delete from campaign_dims where profile_id = ${profileId}`);
+    return refreshCampaignDims(tx, profileId);
+  });
   fresh.add(profileId);
+  failedAt.delete(profileId);
   return n;
 }
 
@@ -218,10 +234,25 @@ export async function seedBrandTerms(profileId: string): Promise<string[]> {
 /** Profiles whose dims are known to be current in this process. */
 const fresh = new Set<string>();
 const inflight = new Map<string, Promise<string | null>>();
+/**
+ * Last rebuild failure per profile. While a failure is fresh we skip the rebuild
+ * (and even the precheck) so one slow profile can't hammer the single database
+ * instance on every report load. Cleared on success and on markDimsStale.
+ */
+const failedAt = new Map<string, { at: number; msg: string }>();
+const REBUILD_COOLDOWN_MS = 5 * 60_000;
+
+/** A short, SQL-free reason for a failed rebuild, safe to surface to the UI. */
+function rebuildErrorMessage(err: unknown): string {
+  const code = (err as { cause?: { code?: unknown } }).cause?.code;
+  if (code === '57014') return 'Campaign data is taking too long to rebuild; it will retry automatically.';
+  return 'Campaign data could not be rebuilt; it will retry automatically.';
+}
 
 /** Call after anything that changes the inputs of campaign_dims (uploads, brand terms). */
 export function markDimsStale(profileId: string): void {
   fresh.delete(profileId);
+  failedAt.delete(profileId); // a real change deserves an immediate retry, past any cooldown
 }
 
 /**
@@ -235,6 +266,12 @@ export function ensureDims(profileId: string): Promise<string | null> {
   if (fresh.has(profileId)) return Promise.resolve(null);
   const running = inflight.get(profileId);
   if (running) return running;
+  const recentFail = failedAt.get(profileId);
+  if (recentFail && Date.now() - recentFail.at < REBUILD_COOLDOWN_MS) {
+    // A rebuild just failed; don't re-run it on every report load. Reports still
+    // render on the existing dims (a failed run rolled back, so they're intact).
+    return Promise.resolve(recentFail.msg);
+  }
   const p = (async () => {
     try {
       const [r] = await db.execute<{ missing_terms: boolean; missing_dims: boolean; no_terms: boolean }>(sql`
@@ -256,10 +293,13 @@ export function ensureDims(profileId: string): Promise<string | null> {
         log.info(`Rebuilt ${n} campaign dimension(s)`, { profileId, ms: Date.now() - t0 });
       }
       fresh.add(profileId);
+      failedAt.delete(profileId);
       return null;
     } catch (err) {
       log.error('Campaign dims rebuild failed', { err, profileId });
-      return err instanceof Error ? err.message : String(err);
+      const msg = rebuildErrorMessage(err);
+      failedAt.set(profileId, { at: Date.now(), msg });
+      return msg;
     } finally {
       inflight.delete(profileId);
     }
