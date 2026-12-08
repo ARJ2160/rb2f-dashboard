@@ -32,6 +32,7 @@ import {
   brandFoldersFromPrefixes,
   ingestableObjects,
   blinkitSyncOrder,
+  marketplaceFolder,
   marketplacePrefix,
   relativeName,
   syncOrder,
@@ -67,18 +68,6 @@ import {
 
 let client: GcsClient | null = null;
 
-/** Bucket folder (under each brand) for a marketplace. */
-export function marketplaceFolder(m: Marketplace): string {
-  if (m === 'blinkit') return env.GCS_BLINKIT_FOLDER;
-  if (m === 'swiggy_instamart') return env.GCS_SWIGGY_FOLDER;
-  if (m === 'zepto') return env.GCS_ZEPTO_FOLDER;
-  if (m === 'flipkart') return env.GCS_FLIPKART_FOLDER;
-  if (m === 'myntra') return env.GCS_MYNTRA_FOLDER;
-  if (m === 'nykaa') return env.GCS_NYKAA_FOLDER;
-  if (m === 'firstcry') return env.GCS_FIRSTCRY_FOLDER;
-  if (m === 'meesho') return env.GCS_MEESHO_FOLDER;
-  return env.GCS_MARKETPLACE_FOLDER; // amazon
-}
 
 export function gcsConfigError(): string | null {
   // On Cloud Run the API authenticates as its own service account; locally a JSON key is needed.

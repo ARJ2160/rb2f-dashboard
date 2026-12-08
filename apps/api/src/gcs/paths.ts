@@ -8,6 +8,8 @@
  * never mixes with manually uploaded profiles.
  */
 
+import { env } from '../config/env';
+
 export const GCS_PROFILE_PREFIX = 'gcs_';
 
 export interface BrandFolder {
@@ -121,6 +123,24 @@ export const MARKETPLACES: readonly Marketplace[] = [
   'firstcry',
   'meesho',
 ];
+
+/**
+ * Bucket folder (under each brand) for a marketplace. Upload and sync MUST agree
+ * on this, so both resolve the folder through here. Every marketplace id equals
+ * its folder by default, except Swiggy Instamart: its id is `swiggy_instamart`
+ * but its bucket folder is `instamart` (GCS_SWIGGY_FOLDER).
+ */
+export function marketplaceFolder(m: Marketplace): string {
+  if (m === 'blinkit') return env.GCS_BLINKIT_FOLDER;
+  if (m === 'swiggy_instamart') return env.GCS_SWIGGY_FOLDER;
+  if (m === 'zepto') return env.GCS_ZEPTO_FOLDER;
+  if (m === 'flipkart') return env.GCS_FLIPKART_FOLDER;
+  if (m === 'myntra') return env.GCS_MYNTRA_FOLDER;
+  if (m === 'nykaa') return env.GCS_NYKAA_FOLDER;
+  if (m === 'firstcry') return env.GCS_FIRSTCRY_FOLDER;
+  if (m === 'meesho') return env.GCS_MEESHO_FOLDER;
+  return env.GCS_MARKETPLACE_FOLDER; // amazon
+}
 
 /**
  * Blinkit ingest order: mappers first (SKU / campaign → category, city), then
