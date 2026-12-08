@@ -15,7 +15,7 @@ import { detectReport } from '../blinkit/ingestion/detect-report';
 import { readBlinkitWorkbook } from '../blinkit/ingestion/sheet-reader';
 import { GcsClient, GcsError, READ_WRITE_SCOPE } from './gcs-client';
 import { toUtf8Csv } from './warehouse';
-import type { Marketplace } from './paths';
+import { marketplaceFolder, type Marketplace } from './paths';
 
 // ── Report type registry ──────────────────────────────────────────────────────
 
@@ -511,7 +511,7 @@ export interface IngestFileResult {
 
 /** Build the GCS object name for a file: `<brand>/<marketplace>/<folder>/<filename>` */
 export function objectName(brand: string, reportType: ReportType, filename: string): string {
-  return `${brand}/${reportType.marketplace}/${reportType.folder}/${filename}`;
+  return `${brand}/${marketplaceFolder(reportType.marketplace)}/${reportType.folder}/${filename}`;
 }
 
 /** Upload an array of in-memory files (each already routed to its report type) to the warehouse bucket. */

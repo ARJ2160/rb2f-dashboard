@@ -11,7 +11,7 @@ import { type Sheet } from './sheet-reader';
 
 /* Swiggy Instamart ingestion: one file → each sheet detected by its COLUMNS →
    parsed → stored replace-by-date. Used by the GCS sync
-   (`<brand>/swiggy_instamart/…`) and POST /api/instamart/uploads.
+   (`<brand>/<GCS_SWIGGY_FOLDER=instamart>/…`) and POST /api/instamart/uploads.
 
    Expected exports (Oct 2026):
    - Sales  : BRAND, ORDERED_DATE, CITY, AREA_NAME, STORE_ID, L1–L3_CATEGORY, PRODUCT_NAME,
