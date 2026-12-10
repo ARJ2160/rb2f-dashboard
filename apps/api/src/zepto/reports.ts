@@ -101,6 +101,41 @@ function adWhere(a: RangeArgs, params: unknown[], hasCategory: boolean): string 
   return w;
 }
 
+// ── Complete ad totals (topline) ─────────────────────────────────────
+
+/**
+ * Per-channel ad totals from the CAMPAIGN report (`zp_ad_campaign`) — the only
+ * grain that carries every rupee of spend & ad sales. The product report under-
+ * attributes Sponsored Brand (SB spend is not tied to a single ProductID) and
+ * the keyword report under-attributes auto/non-keyword spend, so neither is safe
+ * as a topline. Period containment + channel filter mirror `adWhere`; category
+ * is resolved via the campaign->category map (dims), like campaigns()/keywords().
+ */
+async function adChannelTotals(a: RangeArgs): Promise<Map<string, Sums>> {
+  const d = await getZpDims(a.profileId);
+  const p: unknown[] = [a.profileId, a.from, a.to];
+  let w = `profile_id=$1 and period_from >= $2 and period_to <= $3`;
+  const ch = csv(a.channel);
+  if (ch) {
+    p.push(ch);
+    w += inList('channel', p.length, ch);
+  }
+  const rows = await q<Raw>(
+    `select channel, campaign_name, ${ZP_AD_SUMS} from zp_ad_campaign where ${w} group by 1, 2`,
+    p
+  );
+  const wantCat = a.category ? canonCat(a.category) : null;
+  const byCh = new Map<string, Sums>();
+  for (const r of rows) {
+    if (wantCat) {
+      const cat = d.campaigns.get(normKey(String(r.campaign_name)))?.category ?? 'UNMAPPED';
+      if (cat !== wantCat) continue;
+    }
+    addInto(getOrBlank(byCh, String(r.channel)), adsRow(r));
+  }
+  return byCh;
+}
+
 // ── Meta ─────────────────────────────────────────────────────────────
 
 export async function meta(profileId: string): Promise<ZpMetaResponse> {
@@ -193,9 +228,15 @@ export async function groups(a: RangeArgs, groupBy: 'category' | 'sku'): Promise
   for (const r of salesRows) addInto(getOrBlank(map, String(r.k)), salesRow(r));
   for (const r of adRows) addInto(getOrBlank(map, String(r.k)), adsRow(r));
 
+  // Rows stay product-attributed (only the product report carries SKU/category).
+  // The topline total takes its ad metrics from the COMPLETE campaign report, so
+  // for SB the rows may sum to slightly less than the total (unattributed-to-SKU
+  // ad spend) and the StatCards reconcile to the master/campaign report.
   const total = blank();
+  for (const r of salesRows) addInto(total, salesRow(r));
+  const adTot = await adChannelTotals(a);
+  for (const t of adTot.values()) addInto(total, t);
   const groupsOut = [...map.entries()].map(([k, sums]) => {
-    addInto(total, sums);
     const key = byCat ? k : d.skus.get(k)?.name || k;
     return { key, sums };
   });
@@ -214,13 +255,9 @@ export async function daily(a: RangeArgs): Promise<ZpDailyResponse> {
      where ${salesWhere(a, sp)} group by 1 order by 1`,
     sp
   );
-  const ap: unknown[] = [];
-  const chanRows = await q<{ channel: string; spend: string; asales: string; impr: string; clicks: string }>(
-    `select ap.channel, sum(ap.spend) spend, sum(ap.asales) asales, sum(ap.impressions) impr, sum(ap.clicks) clicks
-     from zp_ad_product ap left join zp_sku_map m on m.profile_id=ap.profile_id and m.sku_id=ap.product_id
-     where ${adWhere(a, ap, true)} group by 1`,
-    ap
-  );
+  // Topline ad metrics come from the COMPLETE campaign report (zp_ad_campaign),
+  // not the product report, so SB spend/ad-sales are not under-attributed.
+  const adByCh = await adChannelTotals(a);
   const dates = dailyRows.map((r) => r.d);
   const series = dailyRows.map((r) => {
     const s = blank();
@@ -230,26 +267,22 @@ export async function daily(a: RangeArgs): Promise<ZpDailyResponse> {
   });
   const total = blank();
   for (const s of series) addInto(total, s);
-  for (const r of chanRows) {
-    total.spend += Number(r.spend);
-    total.asales += Number(r.asales);
-    total.impr += Number(r.impr);
-    total.clicks += Number(r.clicks);
-  }
+  for (const s of adByCh.values()) addInto(total, s);
+  const byChannel = [...adByCh.entries()].map(([channel, s]) => ({
+    channel: channel as ZpChannel,
+    spend: s.spend,
+    asales: s.asales,
+    impr: s.impr,
+    clicks: s.clicks,
+  }));
   return {
     from: a.from,
     to: a.to,
     dates,
     series,
     total,
-    byChannel: chanRows.map((r) => ({
-      channel: r.channel as ZpChannel,
-      spend: Number(r.spend),
-      asales: Number(r.asales),
-      impr: Number(r.impr),
-      clicks: Number(r.clicks),
-    })),
-    notes: chanRows.length
+    byChannel,
+    notes: byChannel.length
       ? ['Ad metrics are period totals for the export window(s) within this range, not per-day.']
       : [],
   };
