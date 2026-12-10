@@ -132,3 +132,11 @@ test('verifyIdToken rejects a non-RS256 algorithm', async () => {
   const tok = `${b64({ alg: 'none' })}.${b64({ iss: 'https://accounts.google.com', aud: cfg.clientId, exp: now + 300, nonce: 'N', email: 'a@rb2f.com', email_verified: true })}.`;
   await assert.rejects(() => verifyIdToken(cfg, tok, 'N', async () => undefined, now));
 });
+
+test('emailAllowed accepts every domain in a multi-domain allowlist (rb2f + revboosters)', () => {
+  const multi: AuthConfig = { ...cfg, allowedDomains: ['rb2f.com', 'revboosters.com'] };
+  assert.equal(emailAllowed(multi, 'alice@rb2f.com'), true);
+  assert.equal(emailAllowed(multi, 'bob@revboosters.com'), true);
+  assert.equal(emailAllowed(multi, 'carol@revboosters.com', 'revboosters.com'), true); // verified hd claim
+  assert.equal(emailAllowed(multi, 'eve@gmail.com'), false); // still rejects other domains
+});

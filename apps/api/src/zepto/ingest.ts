@@ -495,13 +495,17 @@ async function storeCampaignMap(profileId: string, rows: CampMapRow[]) {
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
 
-/** Export window for a dateless report: GCS filename range → opts range → upload day. */
-function windowFor(fileName: string, opts: ZpIngestOpts): [string, string] {
+/**
+ * Export window for a dateless report: GCS filename range → opts range → null.
+ * Returns null when no real date range is available, instead of guessing
+ * today's date (which silently mis-dates the data), so the caller can skip the
+ * file with a clear message. `fileDateRange` already rejects impossible dates.
+ */
+function windowFor(fileName: string, opts: ZpIngestOpts): [string, string] | null {
   const fromName = fileDateRange(fileName);
   if (fromName) return fromName;
   if (opts.from && opts.to) return [opts.from, opts.to];
-  const d = opts.from ?? opts.to ?? todayISO();
-  return [d, d];
+  return null;
 }
 
 export async function ingestZeptoFile(
@@ -541,8 +545,8 @@ export async function ingestZeptoFile(
           ...(p.warnings.length ? { warnings: p.warnings } : {}),
         });
       } else if (type === 'zp_inventory') {
-        const [from] = windowFor(filename, opts);
-        const snapshot = opts.to ?? from;
+        // A stock snapshot is point-in-time: fall back to today when the file carries no range.
+        const snapshot = opts.to ?? windowFor(filename, opts)?.[0] ?? todayISO();
         const p = parseInventory(s, profileId, snapshot);
         const stored = p.records.length ? await storeInventory(profileId, snapshot, p.records) : 0;
         results.push({
@@ -563,7 +567,17 @@ export async function ingestZeptoFile(
         results.push({ ...base, status: stored ? 'stored' : 'skipped', rowsStored: stored, ...(p.warnings.length ? { warnings: p.warnings } : {}) });
       } else {
         // Ad reports — need a channel and a period.
-        const [from, to] = windowFor(filename, opts);
+        const win = windowFor(filename, opts);
+        if (!win) {
+          results.push({
+            ...base,
+            status: 'error',
+            message:
+              'Could not read a valid reporting period from the file name — expected "…_YYYYMMDD_YYYYMMDD" with real dates. Rename the file with its correct date range (or re-upload it through the website, which validates dates) and sync again.',
+          });
+          continue;
+        }
+        const [from, to] = win;
         const warnings: string[] = [];
         let channel = opts.channel ?? channelFromName(filename, s.sheetName);
         if (!channel && type === 'zp_campaign') {

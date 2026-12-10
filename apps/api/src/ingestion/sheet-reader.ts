@@ -47,6 +47,9 @@ const HEADER_TOKENS = [
 
 const HEADER_SCAN_ROWS = 20;
 
+/** Shared sentinel used to drop a consumed row's reference so its cells can be GC'd mid-loop. */
+const EMPTY_ROW: unknown[] = [];
+
 /**
  * Read every non-empty sheet of an .xlsx/.xls/.csv buffer into keyed rows.
  *
@@ -77,16 +80,8 @@ export function readWorkbook(buffer: Buffer, opts: { maxRows?: number } = {}): S
     const ws = wb.Sheets[sheetName];
     if (!ws || !ws['!ref']) continue;
 
-    // Values (raw numbers / serial dates) for the body…
-    const aoa = XLSX.utils.sheet_to_json<unknown[]>(ws, {
-      header: 1,
-      raw: true,
-      defval: '',
-      blankrows: false,
-    });
-    if (aoa.length === 0) continue;
-    // …and formatted text for header detection (a date-typed header cell
-    // would otherwise come back as a serial number).
+    // Formatted text of the top rows only — for locating the header row (a
+    // date-typed header cell would otherwise come back as a serial number).
     const textAoa = XLSX.utils.sheet_to_json<unknown[]>(ws, {
       header: 1,
       raw: false,
@@ -96,7 +91,10 @@ export function readWorkbook(buffer: Buffer, opts: { maxRows?: number } = {}): S
     });
 
     const headerIdx = findHeaderRow(textAoa);
-    if (headerIdx < 0) continue;
+    if (headerIdx < 0) {
+      delete wb.Sheets[sheetName];
+      continue;
+    }
 
     const headers = dedupeHeaders((textAoa[headerIdx] ?? []).map((c) => String(c ?? '').trim()));
     const preamble = textAoa
@@ -109,9 +107,22 @@ export function readWorkbook(buffer: Buffer, opts: { maxRows?: number } = {}): S
       )
       .filter(Boolean);
 
+    // Raw values (numbers / serial dates) for the body. `defval` is omitted so a
+    // blank cell stays absent rather than allocating an empty string for every one.
+    const aoa = XLSX.utils.sheet_to_json<unknown[]>(ws, {
+      header: 1,
+      raw: true,
+      blankrows: false,
+    });
+    // Drop SheetJS's own copy of this sheet now the plain AoA is built: the dense
+    // grid and the AoA would otherwise both sit in memory while we build the rows.
+    delete wb.Sheets[sheetName];
+    if (aoa.length === 0) continue;
+
     const rows: Row[] = [];
     for (let i = headerIdx + 1; i < aoa.length; i++) {
       const arr = aoa[i] ?? [];
+      aoa[i] = EMPTY_ROW; // release this row's parsed cells as the loop advances
       if (arr.every((c) => c === '' || c == null)) continue;
       const row: Row = {};
       headers.forEach((h, c) => {
