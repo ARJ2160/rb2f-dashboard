@@ -34,10 +34,25 @@ const pad = (n: number) => String(n).padStart(2, '0');
 export type DateOrder = 'dmy' | 'mdy';
 const PARTS = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/;
 
-/** `…_20260201_20260228…` in a file name → ['2026-02-01', '2026-02-28']. */
+/** True only for a real calendar date (valid month and day-of-month). */
+function isRealDate(y: number, mo: number, d: number): boolean {
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
+}
+
+/**
+ * `…_20260201_20260228…` in a file name → ['2026-02-01', '2026-02-28'].
+ * Returns null when the name carries no date range, OR when the digits are not
+ * real calendar dates — e.g. a mis-named `…_20262010_…` (month 20). We never
+ * fabricate an impossible date, which would otherwise flow into a `date`-typed
+ * column and crash the whole ingest (`date/time field value out of range`).
+ */
 export function fileDateRange(fileName: string): [string, string] | null {
   const m = fileName.match(/(20\d{2})(\d{2})(\d{2})\D+(20\d{2})(\d{2})(\d{2})/);
-  return m ? [`${m[1]}-${m[2]}-${m[3]}`, `${m[4]}-${m[5]}-${m[6]}`] : null;
+  if (!m) return null;
+  if (!isRealDate(+m[1]!, +m[2]!, +m[3]!) || !isRealDate(+m[4]!, +m[5]!, +m[6]!)) return null;
+  return [`${m[1]}-${m[2]}-${m[3]}`, `${m[4]}-${m[5]}-${m[6]}`];
 }
 
 export function inferDateOrder(values: unknown[], fileName = ''): DateOrder {
@@ -85,7 +100,12 @@ export function toISODate(v: unknown, order: DateOrder = 'dmy'): string | null {
   const s = String(v).trim();
   const g = (m: RegExpMatchArray, i: number) => m[i] ?? '';
   let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  if (m) return `${g(m, 1)}-${pad(+g(m, 2))}-${pad(+g(m, 3))}`;
+  if (m) {
+    const mo = +g(m, 2);
+    const day = +g(m, 3);
+    if (mo < 1 || mo > 12 || day < 1 || day > 31) return null;
+    return `${g(m, 1)}-${pad(mo)}-${pad(day)}`;
+  }
   m = s.match(PARTS);
   if (m) {
     const [day, mon] = order === 'mdy' ? [+g(m, 2), +g(m, 1)] : [+g(m, 1), +g(m, 2)];

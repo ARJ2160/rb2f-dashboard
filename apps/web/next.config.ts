@@ -39,6 +39,11 @@ const nextConfig: NextConfig = {
   transpilePackages: ['@dash/shared'],
   reactStrictMode: true,
   poweredByHeader: false,
+  // The /api/* upload proxy (proxy.ts) runs as Next middleware, which clamps the
+  // request body to 10 MB by default and 413s larger uploads before they reach
+  // the API. Raise it to Cloud Run's ~32 MiB request ceiling — the real limit the
+  // client chunker already targets — so wide-date-range / large report files pass.
+  experimental: { proxyClientMaxBodySize: '32mb' },
   async headers() {
     if (process.env.NODE_ENV !== 'production') return [];
     return [{ source: '/:path*', headers: securityHeaders }];
