@@ -61,9 +61,21 @@ export function detectZepto(s: Sheet): ZpReportType {
   if (h.has('keywordname')) return 'zp_keyword';
   if (has('productid', 'productname')) return 'zp_product';
   if (has('campaignname', 'campaigntype')) return 'zp_campaign';
-  if (has('campaign name', 'category') && !any('impressions', 'productid', 'keywordname'))
+  // Campaign → Category sheet. Header spelling varies ("Campaign Name", "Campaign", "CampaignName").
+  if (h.has('category') && any(...CAMPAIGN_HEADERS) && !any('impressions', 'productid', 'keywordname', 'spend'))
     return 'zp_campaign_mapper';
   return 'unknown';
+}
+
+const CAMPAIGN_HEADERS = ['campaign name', 'campaign', 'campaignname'];
+
+/** The campaign column that belongs to the Category column: the one right before it when its header names a
+ *  campaign (client mappers carry other campaign lists, e.g. CampaignName → SKU Name, in other columns). */
+function campaignMapperCols(s: Sheet) {
+  const cat = s.headers.indexOf('category');
+  const left = s.headers[cat - 1];
+  const name = cat > 0 && left && CAMPAIGN_HEADERS.includes(left) ? cat - 1 : colOf(s, ...CAMPAIGN_HEADERS);
+  return { name, cat };
 }
 
 // ── Channel resolution ───────────────────────────────────────────────
@@ -443,7 +455,7 @@ export function parseCampaignMapper(
   s: Sheet,
   profileId: string
 ): { records: CampMapRow[]; warnings: string[] } {
-  const c = { name: colOf(s, 'campaign name'), cat: colOf(s, 'category') };
+  const c = campaignMapperCols(s);
   const by = new Map<string, CampMapRow>();
   for (const r of s.rows) {
     const campaignName = str(cell(r, c.name));
