@@ -132,15 +132,15 @@ const CATALOG: Record<Marketplace, SlotGroup[]> = {
     {
       group: 'Ads',
       slots: [
-        { key: 'sp_campaign', label: 'SP Campaign', hint: 'Sponsored Product campaign report', reportType: 'sp_campaign' },
-        { key: 'sb_campaign', label: 'SB Campaign', hint: 'Sponsored Brand campaign report', reportType: 'sb_campaign' },
-        { key: 'sd_campaign', label: 'SD Campaign', hint: 'Sponsored Display campaign report', reportType: 'sd_campaign' },
-        { key: 'sp_keyword', label: 'SP Keyword Report', hint: 'Sponsored Product keyword report', reportType: 'sp_keyword' },
-        { key: 'sb_keyword', label: 'SB Keyword Report', hint: 'Sponsored Brand keyword report', reportType: 'sb_keyword' },
-        { key: 'sd_keyword', label: 'SD Keyword Report', hint: 'Sponsored Display keyword report', reportType: 'sd_keyword' },
-        { key: 'sp_product', label: 'SP Product Report', hint: 'Sponsored Product SKU report', reportType: 'sp_product' },
-        { key: 'sb_product', label: 'SB Product Report', hint: 'Sponsored Brand SKU report', reportType: 'sb_product' },
-        { key: 'sd_product', label: 'SD Product Report', hint: 'Sponsored Display SKU report', reportType: 'sd_product' },
+        { key: 'sp_campaign', label: 'SP Campaign', hint: 'Sponsored Product campaign report', reportType: 'sp_campaign', needsRange: true },
+        { key: 'sb_campaign', label: 'SB Campaign', hint: 'Sponsored Brand campaign report', reportType: 'sb_campaign', needsRange: true },
+        { key: 'sd_campaign', label: 'SD Campaign', hint: 'Sponsored Display campaign report', reportType: 'sd_campaign', needsRange: true },
+        { key: 'sp_keyword', label: 'SP Keyword Report', hint: 'Sponsored Product keyword report', reportType: 'sp_keyword', needsRange: true },
+        { key: 'sb_keyword', label: 'SB Keyword Report', hint: 'Sponsored Brand keyword report', reportType: 'sb_keyword', needsRange: true },
+        { key: 'sd_keyword', label: 'SD Keyword Report', hint: 'Sponsored Display keyword report', reportType: 'sd_keyword', needsRange: true },
+        { key: 'sp_product', label: 'SP Product Report', hint: 'Sponsored Product SKU report', reportType: 'sp_product', needsRange: true },
+        { key: 'sb_product', label: 'SB Product Report', hint: 'Sponsored Brand SKU report', reportType: 'sb_product', needsRange: true },
+        { key: 'sd_product', label: 'SD Product Report', hint: 'Sponsored Display SKU report', reportType: 'sd_product', needsRange: true },
       ],
     },
     {
@@ -376,7 +376,7 @@ export default function IngestPage() {
     if (!endDate) return setError('Enter an end date.');
     if (endDate < startDate) return setError('End date must be on or after start date.');
     if (slots.some((s) => s.needsRange && uploads[s.key]) && !datesTouched)
-      return setError('Set the date range to the period these sales files cover — it dates any report that has no dates of its own.');
+      return setError('Set the date range to the exact period these files cover (start = end for a single day) — it dates every report that has no dates of its own, like ad reports.');
     if (doneCount === 0) return setError('Add at least one report file.');
 
     setBusy(true);
@@ -401,6 +401,8 @@ export default function IngestPage() {
       setResult(res);
       setUploads({});
       setStep(0);
+      // The next batch is usually a different period — make the user confirm its range again.
+      setDatesTouched(false);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -646,11 +648,11 @@ export default function IngestPage() {
           </div>
           {needsRangePending ? (
             <p className="text-[11px] text-warning">
-              A sales report is queued — set this to the exact period the file covers. It dates any report that
-              carries no dates of its own.
+              A report without its own dates is queued — set this to the exact period the files cover (pick the
+              same day twice for a single day). Ad reports are stored against this range.
             </p>
           ) : (
-            <p className="text-[11px] text-muted">Dates any report that has no dates of its own (e.g. the Business Report).</p>
+            <p className="text-[11px] text-muted">Dates any report that has no dates of its own (e.g. the Business Report or Zepto ad reports). For a single day, pick the same date twice.</p>
           )}
         </div>
 

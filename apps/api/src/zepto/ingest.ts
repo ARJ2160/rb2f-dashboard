@@ -1,9 +1,10 @@
 import { normKey } from '@dash/shared/blinkit';
 import { ZP_REPORT_LABEL, type ZpChannel, type ZpReportType } from '@dash/shared/zepto';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, or } from 'drizzle-orm';
 
 import { fileDateRange, inferDateOrder, num, str, toISODate } from '../blinkit/ingestion/clean';
 import { db, type Tx } from '../db/client';
+import { adDateReader } from './ad-dates';
 import { toUtf8Csv } from '../gcs/warehouse';
 import { invalidateZpDims } from './reports/dims';
 import { readZeptoWorkbook, type Sheet } from './sheet-reader';
@@ -231,6 +232,15 @@ const adMetrics = (r: unknown[], c: ReturnType<typeof adCols>) => ({
   otherSkus: num(cell(r, c.other)),
 });
 
+type AdMetrics = ReturnType<typeof adMetrics>;
+/** Two rows with the same key (same day, same campaign / keyword / product) are summed, never overwritten. */
+function addMetrics(into: Partial<AdMetrics>, m: AdMetrics) {
+  for (const k of Object.keys(m) as (keyof AdMetrics)[]) into[k] = (into[k] ?? 0) + m[k];
+}
+const isBlankRow = (r: unknown[]) => r.every((v) => v == null || String(v).trim() === '');
+/** Per-row date reader for a dated ad export (`Date` column), or undefined for a period total. */
+export type RowDate = ((r: unknown[]) => string | null) | undefined;
+
 type CampRow = typeof zpAdCampaign.$inferInsert;
 type KwRow = typeof zpAdKeyword.$inferInsert;
 type ProdRow = typeof zpAdProduct.$inferInsert;
@@ -240,7 +250,8 @@ export function parseCampaign(
   profileId: string,
   channel: ZpChannel,
   from: string,
-  to: string
+  to: string,
+  dateOf?: RowDate
 ): { records: CampRow[]; warnings: string[] } {
   const a = adCols(s);
   const c = {
@@ -255,16 +266,29 @@ export function parseCampaign(
   };
   const by = new Map<string, CampRow>();
   let bad = 0;
+  let badDate = 0;
   for (const r of s.rows) {
+    if (isBlankRow(r)) continue;
     const campaignName = str(cell(r, c.name));
     if (!campaignName) {
       bad++;
       continue;
     }
-    by.set(campaignName, {
+    const date = dateOf ? dateOf(r) : null;
+    if (dateOf && !date) {
+      badDate++;
+      continue;
+    }
+    const key = `${date ?? ''}\u0001${campaignName}`;
+    const prev = by.get(key);
+    if (prev) {
+      addMetrics(prev, adMetrics(r, a));
+      continue;
+    }
+    by.set(key, {
       profileId,
-      periodFrom: from,
-      periodTo: to,
+      periodFrom: date ?? from,
+      periodTo: date ?? to,
       channel,
       campaignName,
       campaignType: str(cell(r, c.type)),
@@ -278,6 +302,7 @@ export function parseCampaign(
     });
   }
   const warnings = bad ? [`${bad} campaign row(s) without a CampaignName skipped.`] : [];
+  if (badDate) warnings.push(`${badDate} campaign row(s) without a valid Date skipped.`);
   return { records: [...by.values()], warnings };
 }
 
@@ -286,7 +311,8 @@ export function parseKeyword(
   profileId: string,
   channel: ZpChannel,
   from: string,
-  to: string
+  to: string,
+  dateOf?: RowDate
 ): { records: KwRow[]; warnings: string[] } {
   const a = adCols(s);
   const c = {
@@ -297,7 +323,9 @@ export function parseKeyword(
   };
   const by = new Map<string, KwRow>();
   let bad = 0;
+  let badDate = 0;
   for (const r of s.rows) {
+    if (isBlankRow(r)) continue;
     const keyword = str(cell(r, c.kw));
     const campaignId = str(cell(r, c.cid));
     const matchType = str(cell(r, c.match)).toLowerCase();
@@ -305,10 +333,21 @@ export function parseKeyword(
       bad++;
       continue;
     }
-    by.set(`${campaignId}\u0001${keyword}\u0001${matchType}`, {
+    const date = dateOf ? dateOf(r) : null;
+    if (dateOf && !date) {
+      badDate++;
+      continue;
+    }
+    const key = `${date ?? ''}\u0001${campaignId}\u0001${keyword}\u0001${matchType}`;
+    const prev = by.get(key);
+    if (prev) {
+      addMetrics(prev, adMetrics(r, a));
+      continue;
+    }
+    by.set(key, {
       profileId,
-      periodFrom: from,
-      periodTo: to,
+      periodFrom: date ?? from,
+      periodTo: date ?? to,
       channel,
       keyword,
       matchType,
@@ -318,6 +357,7 @@ export function parseKeyword(
     });
   }
   const warnings = bad ? [`${bad} keyword row(s) without a KeywordName skipped.`] : [];
+  if (badDate) warnings.push(`${badDate} keyword row(s) without a valid Date skipped.`);
   return { records: [...by.values()], warnings };
 }
 
@@ -326,7 +366,8 @@ export function parseProduct(
   profileId: string,
   channel: ZpChannel,
   from: string,
-  to: string
+  to: string,
+  dateOf?: RowDate
 ): { records: ProdRow[]; warnings: string[] } {
   const a = adCols(s);
   const c = {
@@ -338,17 +379,30 @@ export function parseProduct(
   };
   const by = new Map<string, ProdRow>();
   let bad = 0;
+  let badDate = 0;
   for (const r of s.rows) {
+    if (isBlankRow(r)) continue;
     const productId = str(cell(r, c.pid));
     const campaignId = str(cell(r, c.cid));
     if (!productId) {
       bad++;
       continue;
     }
-    by.set(`${campaignId}\u0001${productId}`, {
+    const date = dateOf ? dateOf(r) : null;
+    if (dateOf && !date) {
+      badDate++;
+      continue;
+    }
+    const key = `${date ?? ''}\u0001${campaignId}\u0001${productId}`;
+    const prev = by.get(key);
+    if (prev) {
+      addMetrics(prev, adMetrics(r, a));
+      continue;
+    }
+    by.set(key, {
       profileId,
-      periodFrom: from,
-      periodTo: to,
+      periodFrom: date ?? from,
+      periodTo: date ?? to,
       channel,
       productId,
       productName: str(cell(r, c.pname)),
@@ -359,6 +413,7 @@ export function parseProduct(
     });
   }
   const warnings = bad ? [`${bad} product row(s) without a ProductID skipped.`] : [];
+  if (badDate) warnings.push(`${badDate} product row(s) without a valid Date skipped.`);
   return { records: [...by.values()], warnings };
 }
 
@@ -424,52 +479,70 @@ async function storeInventory(profileId: string, snapshot: string, rows: InvRow[
   return rows.length;
 }
 
-async function storeCampaign(profileId: string, channel: ZpChannel, from: string, to: string, rows: CampRow[]) {
+async function storeCampaign(
+  profileId: string,
+  channel: ZpChannel,
+  from: string,
+  to: string,
+  rows: CampRow[],
+  dates: string[] = []
+) {
   await db.transaction(async (tx: Tx) => {
-    await tx
-      .delete(zpAdCampaign)
-      .where(
-        and(
-          eq(zpAdCampaign.profileId, profileId),
-          eq(zpAdCampaign.channel, channel),
-          eq(zpAdCampaign.periodFrom, from),
-          eq(zpAdCampaign.periodTo, to)
-        )
-      );
+    // Period total: replace that window. Dated export: replace those days, and drop the whole-window
+    // rows an earlier (undated) ingest of the same upload stored, so nothing is counted twice.
+    const window = from && to ? and(eq(zpAdCampaign.periodFrom, from), eq(zpAdCampaign.periodTo, to)) : undefined;
+    const days = dates.length
+      ? and(eq(zpAdCampaign.periodFrom, zpAdCampaign.periodTo), inArray(zpAdCampaign.periodFrom, dates))
+      : undefined;
+    const target = window && days ? or(window, days) : (days ?? window);
+    if (target)
+      await tx.delete(zpAdCampaign).where(and(eq(zpAdCampaign.profileId, profileId), eq(zpAdCampaign.channel, channel), target));
     await chunked(rows, 1000, (part) => tx.insert(zpAdCampaign).values(part));
   });
   return rows.length;
 }
 
-async function storeKeyword(profileId: string, channel: ZpChannel, from: string, to: string, rows: KwRow[]) {
+async function storeKeyword(
+  profileId: string,
+  channel: ZpChannel,
+  from: string,
+  to: string,
+  rows: KwRow[],
+  dates: string[] = []
+) {
   await db.transaction(async (tx: Tx) => {
-    await tx
-      .delete(zpAdKeyword)
-      .where(
-        and(
-          eq(zpAdKeyword.profileId, profileId),
-          eq(zpAdKeyword.channel, channel),
-          eq(zpAdKeyword.periodFrom, from),
-          eq(zpAdKeyword.periodTo, to)
-        )
-      );
+    // Period total: replace that window. Dated export: replace those days, and drop the whole-window
+    // rows an earlier (undated) ingest of the same upload stored, so nothing is counted twice.
+    const window = from && to ? and(eq(zpAdKeyword.periodFrom, from), eq(zpAdKeyword.periodTo, to)) : undefined;
+    const days = dates.length
+      ? and(eq(zpAdKeyword.periodFrom, zpAdKeyword.periodTo), inArray(zpAdKeyword.periodFrom, dates))
+      : undefined;
+    const target = window && days ? or(window, days) : (days ?? window);
+    if (target)
+      await tx.delete(zpAdKeyword).where(and(eq(zpAdKeyword.profileId, profileId), eq(zpAdKeyword.channel, channel), target));
     await chunked(rows, 1000, (part) => tx.insert(zpAdKeyword).values(part));
   });
   return rows.length;
 }
 
-async function storeProduct(profileId: string, channel: ZpChannel, from: string, to: string, rows: ProdRow[]) {
+async function storeProduct(
+  profileId: string,
+  channel: ZpChannel,
+  from: string,
+  to: string,
+  rows: ProdRow[],
+  dates: string[] = []
+) {
   await db.transaction(async (tx: Tx) => {
-    await tx
-      .delete(zpAdProduct)
-      .where(
-        and(
-          eq(zpAdProduct.profileId, profileId),
-          eq(zpAdProduct.channel, channel),
-          eq(zpAdProduct.periodFrom, from),
-          eq(zpAdProduct.periodTo, to)
-        )
-      );
+    // Period total: replace that window. Dated export: replace those days, and drop the whole-window
+    // rows an earlier (undated) ingest of the same upload stored, so nothing is counted twice.
+    const window = from && to ? and(eq(zpAdProduct.periodFrom, from), eq(zpAdProduct.periodTo, to)) : undefined;
+    const days = dates.length
+      ? and(eq(zpAdProduct.periodFrom, zpAdProduct.periodTo), inArray(zpAdProduct.periodFrom, dates))
+      : undefined;
+    const target = window && days ? or(window, days) : (days ?? window);
+    if (target)
+      await tx.delete(zpAdProduct).where(and(eq(zpAdProduct.profileId, profileId), eq(zpAdProduct.channel, channel), target));
     await chunked(rows, 1000, (part) => tx.insert(zpAdProduct).values(part));
   });
   return rows.length;
@@ -566,9 +639,10 @@ export async function ingestZeptoFile(
         const stored = p.records.length ? await storeCampaignMap(profileId, p.records) : 0;
         results.push({ ...base, status: stored ? 'stored' : 'skipped', rowsStored: stored, ...(p.warnings.length ? { warnings: p.warnings } : {}) });
       } else {
-        // Ad reports — need a channel and a period.
+        // Ad reports — need a channel, and either per-row dates (a `Date` column) or a period.
         const win = windowFor(filename, opts);
-        if (!win) {
+        const dateCol = colOf(s, 'date');
+        if (!win && dateCol < 0) {
           results.push({
             ...base,
             status: 'error',
@@ -577,7 +651,17 @@ export async function ingestZeptoFile(
           });
           continue;
         }
-        const [from, to] = win;
+        const [from, to] = win ?? ['', ''];
+        // A dated export is stored per day (period_from = period_to = that day); the upload
+        // range only helps read ambiguous dates. Without a Date column the file is a period total.
+        let dateOf: RowDate;
+        if (dateCol >= 0) {
+          const read = adDateReader(
+            s.rows.map((r) => cell(r, dateCol)),
+            win
+          );
+          dateOf = (r) => read(cell(r, dateCol));
+        }
         const warnings: string[] = [];
         let channel = opts.channel ?? channelFromName(filename, s.sheetName);
         if (!channel && type === 'zp_campaign') {
@@ -594,27 +678,36 @@ export async function ingestZeptoFile(
           channel = 'sp';
           warnings.push(`Channel (SP/SB/SD) not found in the file name — defaulted to SP. Name the file with its channel or pass it explicitly.`);
         }
+        const p =
+          type === 'zp_campaign'
+            ? parseCampaign(s, profileId, channel, from, to, dateOf)
+            : type === 'zp_keyword'
+              ? parseKeyword(s, profileId, channel, from, to, dateOf)
+              : parseProduct(s, profileId, channel, from, to, dateOf);
+        warnings.push(...p.warnings);
+        const dates = dateOf ? [...new Set(p.records.map((r) => r.periodFrom))].sort() : [];
+        if (dates.length && win) {
+          const outside = dates.filter((d) => d < win[0] || d > win[1]);
+          if (outside.length)
+            warnings.push(
+              `${outside.length} day(s) in the file (${outside[0]}…) fall outside the upload range ${win[0]} → ${win[1]}; they are stored by the file's own dates.`
+            );
+        }
         let stored = 0;
-        if (type === 'zp_campaign') {
-          const p = parseCampaign(s, profileId, channel, from, to);
-          warnings.push(...p.warnings);
-          stored = p.records.length ? await storeCampaign(profileId, channel, from, to, p.records) : 0;
-        } else if (type === 'zp_keyword') {
-          const p = parseKeyword(s, profileId, channel, from, to);
-          warnings.push(...p.warnings);
-          stored = p.records.length ? await storeKeyword(profileId, channel, from, to, p.records) : 0;
-        } else {
-          const p = parseProduct(s, profileId, channel, from, to);
-          warnings.push(...p.warnings);
-          stored = p.records.length ? await storeProduct(profileId, channel, from, to, p.records) : 0;
+        if (p.records.length) {
+          if (type === 'zp_campaign')
+            stored = await storeCampaign(profileId, channel, from, to, p.records as CampRow[], dates);
+          else if (type === 'zp_keyword')
+            stored = await storeKeyword(profileId, channel, from, to, p.records as KwRow[], dates);
+          else stored = await storeProduct(profileId, channel, from, to, p.records as ProdRow[], dates);
         }
         results.push({
           ...base,
           channel,
           status: stored ? 'stored' : 'skipped',
           rowsStored: stored,
-          from,
-          to,
+          from: dates[0] ?? from,
+          to: dates[dates.length - 1] ?? to,
           ...(warnings.length ? { warnings } : {}),
         });
       }

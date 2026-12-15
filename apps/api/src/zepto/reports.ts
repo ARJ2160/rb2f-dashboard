@@ -20,11 +20,14 @@ import {
 
 import { sortRows } from '../blinkit/reports/keywords.service';
 import { inList, q } from '../blinkit/reports/queries';
+import { pickAdWindows, type WeightedWindow } from './ad-windows';
 import { canonCat, getZpDims } from './reports/dims';
 
 /* Zepto reports. Sales/units come from zp_sales (per-day); ad metrics from the
-   period-level zp_ad_* tables (a period is included when it falls within the
-   dashboard date range, since a period total can't be split onto days). */
+   period-level zp_ad_* tables. Each stored ad window is weighted by how much of it
+   the dashboard range claims (see ad-windows.ts): a window inside the range counts
+   whole, a window that only partly overlaps is spread evenly over its days, and
+   overlapping uploads are never double counted. */
 
 export interface RangeArgs {
   profileId: string;
@@ -45,8 +48,9 @@ const csv = (v?: string): string[] | null => {
 
 // ── Sums mappers ─────────────────────────────────────────────────────
 
-const ZP_AD_SUMS = `sum(impressions) impr, sum(atc) atc, sum(aunits) aunits,
-  sum(asales) asales, sum(same_skus) dsales, sum(spend) spend, sum(clicks) clicks`;
+// Every ad query joins `periodJoin(...)` as `pk`; `pk.wt` is that window's weight for the range.
+const ZP_AD_SUMS = `sum(impressions * pk.wt) impr, sum(atc * pk.wt) atc, sum(aunits * pk.wt) aunits,
+  sum(asales * pk.wt) asales, sum(same_skus * pk.wt) dsales, sum(spend * pk.wt) spend, sum(clicks * pk.wt) clicks`;
 type Raw = Record<string, unknown>;
 function adsRow(r: Raw): Sums {
   const a = blank();
@@ -85,10 +89,56 @@ function salesWhere(a: RangeArgs, params: unknown[]): string {
   return w;
 }
 
-/** ad rows whose export window falls within [from,to], optional channel + category (via product→sku_map). */
+// ── Ad windows (which stored export periods count, and how much) ─────
+
+type AdTable = 'zp_ad_campaign' | 'zp_ad_keyword' | 'zp_ad_product';
+
+/** The stored export windows of `table` that overlap [from,to], weighted for that range (see ad-windows.ts). */
+async function adWindows(table: AdTable, a: RangeArgs): Promise<WeightedWindow[]> {
+  const p: unknown[] = [a.profileId, a.from, a.to];
+  let w = `profile_id=$1 and period_from <= $3 and period_to >= $2`;
+  const ch = csv(a.channel);
+  if (ch) {
+    p.push(ch);
+    w += inList('channel', p.length, ch);
+  }
+  const rows = await q<{ channel: string; f: string; t: string }>(
+    `select distinct channel, period_from::text f, period_to::text t from ${table} where ${w}`,
+    p
+  );
+  return pickAdWindows(
+    rows.map((r) => ({ channel: r.channel, from: r.f, to: r.t })),
+    a.from,
+    a.to
+  );
+}
+
+/** `join` restricting `alias` to the picked windows and exposing each window's weight as `pk.wt`. */
+function periodJoin(alias: string, picks: WeightedWindow[], params: unknown[]): string {
+  params.push(
+    picks.map((x) => x.channel),
+    picks.map((x) => x.from),
+    picks.map((x) => x.to),
+    picks.map((x) => String(x.weight))
+  );
+  // postgres.js only serialises JS arrays as text[]; cast to date / float8 in SQL.
+  const n = params.length;
+  return `join unnest($${n - 3}::text[], $${n - 2}::text[]::date[], $${n - 1}::text[]::date[], $${n}::text[]::float8[]) as pk(ch, pf, pt, wt)
+       on pk.ch = ${alias}.channel and pk.pf = ${alias}.period_from and pk.pt = ${alias}.period_to`;
+}
+
+/** True when any picked window is only partly inside the range (its totals were spread over its days). */
+const isEstimated = (picks: WeightedWindow[]) => picks.some((x) => x.weight < 1);
+
+const AD_NOTE_PERIODS =
+  'Zepto ad reports have no per-day dates — each upload counts for the date range picked when it was uploaded.';
+const AD_NOTE_ESTIMATED =
+  'Part of the ad data in this range comes from uploads covering a longer period, spread evenly over their days — upload single-day ad files for exact daily figures.';
+
+/** profile + optional channel / category filter for `zp_ad_product ap` (the period comes from `periodJoin`). */
 function adWhere(a: RangeArgs, params: unknown[], hasCategory: boolean): string {
-  params.push(a.profileId, a.from, a.to);
-  let w = `ap.profile_id=$1 and ap.period_from >= $2 and ap.period_to <= $3`;
+  params.push(a.profileId);
+  let w = `ap.profile_id=$${params.length}`;
   const ch = csv(a.channel);
   if (ch) {
     params.push(ch);
@@ -108,20 +158,16 @@ function adWhere(a: RangeArgs, params: unknown[], hasCategory: boolean): string 
  * grain that carries every rupee of spend & ad sales. The product report under-
  * attributes Sponsored Brand (SB spend is not tied to a single ProductID) and
  * the keyword report under-attributes auto/non-keyword spend, so neither is safe
- * as a topline. Period containment + channel filter mirror `adWhere`; category
+ * as a topline. Windows are weighted for the range (adWindows); category
  * is resolved via the campaign->category map (dims), like campaigns()/keywords().
  */
-async function adChannelTotals(a: RangeArgs): Promise<Map<string, Sums>> {
-  const d = await getZpDims(a.profileId);
-  const p: unknown[] = [a.profileId, a.from, a.to];
-  let w = `profile_id=$1 and period_from >= $2 and period_to <= $3`;
-  const ch = csv(a.channel);
-  if (ch) {
-    p.push(ch);
-    w += inList('channel', p.length, ch);
-  }
+async function adChannelTotals(a: RangeArgs): Promise<{ byCh: Map<string, Sums>; estimated: boolean }> {
+  const [d, picks] = await Promise.all([getZpDims(a.profileId), adWindows('zp_ad_campaign', a)]);
+  const p: unknown[] = [a.profileId];
+  const join = periodJoin('t', picks, p);
   const rows = await q<Raw>(
-    `select channel, campaign_name, ${ZP_AD_SUMS} from zp_ad_campaign where ${w} group by 1, 2`,
+    `select t.channel, t.campaign_name, ${ZP_AD_SUMS} from zp_ad_campaign t ${join}
+     where t.profile_id=$1 group by 1, 2`,
     p
   );
   const wantCat = a.category ? canonCat(a.category) : null;
@@ -133,7 +179,7 @@ async function adChannelTotals(a: RangeArgs): Promise<Map<string, Sums>> {
     }
     addInto(getOrBlank(byCh, String(r.channel)), adsRow(r));
   }
-  return byCh;
+  return { byCh, estimated: isEstimated(picks) };
 }
 
 // ── Meta ─────────────────────────────────────────────────────────────
@@ -173,7 +219,7 @@ export async function meta(profileId: string): Promise<ZpMetaResponse> {
   const notes: string[] = [];
   if (periods.length)
     notes.push(
-      'Ad reports have no per-row date; they are stored against the export window and shown when that window falls inside the selected range.'
+      `${AD_NOTE_PERIODS} A period inside the selected range counts in full; one that only partly overlaps is spread evenly over its days.`
     );
   return {
     profileId,
@@ -215,12 +261,16 @@ export async function groups(a: RangeArgs, groupBy: 'category' | 'sku'): Promise
        from zp_sales s left join zp_sku_map m on m.profile_id=s.profile_id and m.sku_id=s.sku_id
        where ${salesWhere(a, sp)} group by 1`;
   const ap: unknown[] = [];
+  const picks = await adWindows('zp_ad_product', a);
+  const join = periodJoin('ap', picks, ap);
   const adSql = byCat
     ? `select upper(coalesce(m.category,'UNMAPPED')) k, ${ZP_AD_SUMS}
-       from zp_ad_product ap left join zp_sku_map m on m.profile_id=ap.profile_id and m.sku_id=ap.product_id
+       from zp_ad_product ap ${join}
+       left join zp_sku_map m on m.profile_id=ap.profile_id and m.sku_id=ap.product_id
        where ${adWhere(a, ap, true)} group by 1`
     : `select ap.product_id k, ${ZP_AD_SUMS}
-       from zp_ad_product ap left join zp_sku_map m on m.profile_id=ap.profile_id and m.sku_id=ap.product_id
+       from zp_ad_product ap ${join}
+       left join zp_sku_map m on m.profile_id=ap.profile_id and m.sku_id=ap.product_id
        where ${adWhere(a, ap, true)} group by 1`;
 
   const [salesRows, adRows] = await Promise.all([q<Raw>(salesSql, sp), q<Raw>(adSql, ap)]);
@@ -235,7 +285,7 @@ export async function groups(a: RangeArgs, groupBy: 'category' | 'sku'): Promise
   const total = blank();
   for (const r of salesRows) addInto(total, salesRow(r));
   const adTot = await adChannelTotals(a);
-  for (const t of adTot.values()) addInto(total, t);
+  for (const t of adTot.byCh.values()) addInto(total, t);
   const groupsOut = [...map.entries()].map(([k, sums]) => {
     const key = byCat ? k : d.skus.get(k)?.name || k;
     return { key, sums };
@@ -257,7 +307,7 @@ export async function daily(a: RangeArgs): Promise<ZpDailyResponse> {
   );
   // Topline ad metrics come from the COMPLETE campaign report (zp_ad_campaign),
   // not the product report, so SB spend/ad-sales are not under-attributed.
-  const adByCh = await adChannelTotals(a);
+  const { byCh: adByCh, estimated } = await adChannelTotals(a);
   const dates = dailyRows.map((r) => r.d);
   const series = dailyRows.map((r) => {
     const s = blank();
@@ -282,9 +332,7 @@ export async function daily(a: RangeArgs): Promise<ZpDailyResponse> {
     series,
     total,
     byChannel,
-    notes: byChannel.length
-      ? ['Ad metrics are period totals for the export window(s) within this range, not per-day.']
-      : [],
+    notes: byChannel.length ? [AD_NOTE_PERIODS, ...(estimated ? [AD_NOTE_ESTIMATED] : [])] : [],
   };
 }
 
@@ -358,17 +406,12 @@ export interface KwArgs extends RangeArgs {
   limit?: number | undefined;
 }
 export async function keywords(a: KwArgs): Promise<ZpKeywordsResponse> {
-  const d = await getZpDims(a.profileId);
-  const p: unknown[] = [a.profileId, a.from, a.to];
-  let w = `profile_id=$1 and period_from >= $2 and period_to <= $3`;
-  const ch = csv(a.channel);
-  if (ch) {
-    p.push(ch);
-    w += inList('channel', p.length, ch);
-  }
+  const [d, picks] = await Promise.all([getZpDims(a.profileId), adWindows('zp_ad_keyword', a)]);
+  const p: unknown[] = [a.profileId];
+  const join = periodJoin('t', picks, p);
   const rows = await q<Raw>(
-    `select keyword, match_type, channel, campaign_name, ${ZP_AD_SUMS}
-     from zp_ad_keyword where ${w} group by 1,2,3,4`,
+    `select t.keyword, t.match_type, t.channel, t.campaign_name, ${ZP_AD_SUMS}
+     from zp_ad_keyword t ${join} where t.profile_id=$1 group by 1,2,3,4`,
     p
   );
   const by = new Map<
@@ -420,9 +463,11 @@ export async function keywords(a: KwArgs): Promise<ZpKeywordsResponse> {
 
 export async function categoryAdvertised(a: RangeArgs): Promise<ZpCatAdvResponse> {
   const ap: unknown[] = [];
+  const join = periodJoin('ap', await adWindows('zp_ad_product', a), ap);
   const rows = await q<Raw>(
     `select upper(coalesce(m.category,'UNMAPPED')) cat, ${ZP_AD_SUMS}
-     from zp_ad_product ap left join zp_sku_map m on m.profile_id=ap.profile_id and m.sku_id=ap.product_id
+     from zp_ad_product ap ${join}
+     left join zp_sku_map m on m.profile_id=ap.profile_id and m.sku_id=ap.product_id
      where ${adWhere(a, ap, false)} group by 1`,
     ap
   );
@@ -453,9 +498,11 @@ export async function asinLevel(a: AsinArgs): Promise<ZpAsinResponse> {
     sp
   );
   const ap: unknown[] = [];
+  const join = periodJoin('ap', await adWindows('zp_ad_product', a), ap);
   const adRows = await q<Raw & { sku_id: string; channels: string[] }>(
     `select ap.product_id sku_id, array_agg(distinct ap.channel) channels, ${ZP_AD_SUMS}
-     from zp_ad_product ap left join zp_sku_map m on m.profile_id=ap.profile_id and m.sku_id=ap.product_id
+     from zp_ad_product ap ${join}
+     left join zp_sku_map m on m.profile_id=ap.profile_id and m.sku_id=ap.product_id
      where ${adWhere(a, ap, true)} group by 1`,
     ap
   );
@@ -493,18 +540,13 @@ export async function asinLevel(a: AsinArgs): Promise<ZpAsinResponse> {
 // ── Ads analysis (campaigns) ─────────────────────────────────────────
 
 export async function campaigns(a: RangeArgs): Promise<ZpCampaignsResponse> {
-  const d = await getZpDims(a.profileId);
-  const p: unknown[] = [a.profileId, a.from, a.to];
-  let w = `profile_id=$1 and period_from >= $2 and period_to <= $3`;
-  const ch = csv(a.channel);
-  if (ch) {
-    p.push(ch);
-    w += inList('channel', p.length, ch);
-  }
+  const [d, picks] = await Promise.all([getZpDims(a.profileId), adWindows('zp_ad_campaign', a)]);
+  const p: unknown[] = [a.profileId];
+  const join = periodJoin('t', picks, p);
   const rows = await q<Raw>(
-    `select campaign_name, channel, max(campaign_type) campaign_type, max(status) status,
+    `select t.campaign_name, t.channel, max(t.campaign_type) campaign_type, max(t.status) status,
        ${ZP_AD_SUMS}
-     from zp_ad_campaign where ${w} group by 1,2`,
+     from zp_ad_campaign t ${join} where t.profile_id=$1 group by 1,2`,
     p
   );
   const wantCat = a.category ? canonCat(a.category) : null;
