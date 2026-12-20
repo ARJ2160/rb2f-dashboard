@@ -6,7 +6,7 @@ import type {
   GcsFileResult,
   GcsSyncJob,
 } from '@dash/shared';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import { env } from '../config/env';
 import { db, sqlClient } from '../db/client';
@@ -525,6 +525,15 @@ async function runSync(
     else job.skipped++;
     await persistJob(job);
   }
+
+  // Forget ledger entries whose object is gone from the bucket (deleted or renamed), so the file list
+  // and its failed/skipped counts reflect what is actually there. Data already stored is untouched.
+  const present = new Set(listed.map((o) => o.name));
+  const gone = [...ledger.keys()].filter((name) => name.startsWith(prefix) && !present.has(name));
+  if (gone.length)
+    await db
+      .delete(gcsObjects)
+      .where(and(eq(gcsObjects.profileId, folder.profileId), inArray(gcsObjects.objectName, gone)));
 
   job.current = null;
   // Campaign filters / Branded-Competitor-Generic classes — rebuilt once per sync, like an upload batch.

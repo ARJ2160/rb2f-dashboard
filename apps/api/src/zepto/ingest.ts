@@ -58,6 +58,9 @@ export function detectZepto(s: Sheet): ZpReportType {
   if (has('sales date', 'sku id') && any('gmv', 'quantity')) return 'zp_sales';
   if (has('sku code', 'units') && h.has('sku sub category')) return 'zp_inventory';
   if (h.has('pvid sku id')) return 'zp_sku_mapper';
+  // Client SKU mappers: a "SKU Code" / "SKU ID" column next to names, with a Category table somewhere in the sheet.
+  if (any('sku code', 'sku id') && h.has('category') && !any('sales date', 'gmv', 'quantity', 'units', 'productid'))
+    return 'zp_sku_mapper';
   if (h.has('keywordname')) return 'zp_keyword';
   if (has('productid', 'productname')) return 'zp_product';
   if (has('campaignname', 'campaigntype')) return 'zp_campaign';
@@ -435,19 +438,70 @@ type SkuMapRow = typeof zpSkuMap.$inferInsert;
 type CampMapRow = typeof zpCampaignMap.$inferInsert;
 
 /** SKU mapper: rows under `▼ CATEGORY` group headers — keep rows whose SKU-ID cell is a UUID. */
+const SKU_ID_HEADERS = ['pvid sku id', 'sku id', 'sku code'];
+
+/** [first, last] column of the table holding column `i` — client mappers put several tables side by side,
+ *  separated by blank header cells. */
+function blockOf(headers: string[], i: number): [number, number] {
+  let a = i,
+    b = i;
+  while (a > 0 && headers[a - 1]) a--;
+  while (b < headers.length - 1 && headers[b + 1]) b++;
+  return [a, b];
+}
+
+/**
+ * SKU-ID → name / category. The SKU-ID column is whichever SKU-ID-like column actually holds Zepto UUIDs.
+ * Category comes from a Category column in the same table, or else by looking the SKU's names up in the
+ * sheet's other tables, where every Category column maps the names to its left (e.g. A–C: full name /
+ * short name → Category, F–H: SKU Code → full name → short name, L–M: short name → Category).
+ */
 export function parseSkuMapper(s: Sheet, profileId: string): { records: SkuMapRow[]; warnings: string[] } {
-  const c = {
-    sku: colOf(s, 'pvid sku id', 'sku id'),
-    name: colOf(s, 'sku name'),
-    cat: colOf(s, 'category'),
-  };
+  const uuids = (i: number) => s.rows.filter((r) => UUID.test(str(cell(r, i)))).length;
+  const idCol =
+    s.headers
+      .map((h, i) => (SKU_ID_HEADERS.includes(h) ? i : -1))
+      .filter((i) => i >= 0)
+      .sort((x, y) => uuids(y) - uuids(x))[0] ?? -1;
+  if (idCol < 0 || !uuids(idCol)) return { records: [], warnings: ['No SKU-ID (UUID) column found in the SKU mapper.'] };
+
+  const [a, b] = blockOf(s.headers, idCol);
+  const inBlock = (i: number) => i >= a && i <= b;
+  const ownCat = s.headers.findIndex((h, i) => inBlock(i) && h === 'category');
+  const nameCol = s.headers.findIndex((h, i) => inBlock(i) && h === 'sku name');
+  // Other name columns of this table, short names (rightmost) first.
+  const nameCols: number[] = [];
+  for (let i = b; i >= a; i--) if (i !== idCol && i !== ownCat && s.headers[i]) nameCols.push(i);
+
+  const dict = new Map<string, string>();
+  s.headers.forEach((h, ci) => {
+    if (h !== 'category' || inBlock(ci)) return;
+    const [ba] = blockOf(s.headers, ci);
+    for (const r of s.rows) {
+      const cat = str(cell(r, ci));
+      if (!cat) continue;
+      for (let k = ba; k < ci; k++) {
+        const key = normKey(str(cell(r, k)));
+        if (key && !dict.has(key)) dict.set(key, cat);
+      }
+    }
+  });
+
   const by = new Map<string, SkuMapRow>();
+  let noCat = 0;
   for (const r of s.rows) {
-    const skuId = str(cell(r, c.sku));
+    const skuId = str(cell(r, idCol));
     if (!UUID.test(skuId) || by.has(skuId)) continue;
-    by.set(skuId, { profileId, skuId, skuName: str(cell(r, c.name)), category: str(cell(r, c.cat)) });
+    let category = ownCat >= 0 ? str(cell(r, ownCat)) : '';
+    for (const k of nameCols) {
+      if (category) break;
+      category = dict.get(normKey(str(cell(r, k)))) ?? '';
+    }
+    if (!category) noCat++;
+    by.set(skuId, { profileId, skuId, skuName: str(cell(r, nameCol >= 0 ? nameCol : (nameCols[0] ?? -1))), category });
   }
   const warnings = by.size ? [] : ['No SKU-ID rows found in the SKU mapper.'];
+  if (noCat) warnings.push(`${noCat} SKU(s) in the mapper have no category that could be resolved.`);
   return { records: [...by.values()], warnings };
 }
 
