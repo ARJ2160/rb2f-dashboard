@@ -12,6 +12,7 @@ import {
   type ZpDailyResponse,
   type ZpDurResponse,
   type ZpGeoResponse,
+  type ZpGeoRow,
   type ZpGroupsResponse,
   type ZpInventoryResponse,
   type ZpKeywordsResponse,
@@ -91,7 +92,7 @@ function salesWhere(a: RangeArgs, params: unknown[]): string {
 
 // ── Ad windows (which stored export periods count, and how much) ─────
 
-type AdTable = 'zp_ad_campaign' | 'zp_ad_keyword' | 'zp_ad_product';
+type AdTable = 'zp_ad_campaign' | 'zp_ad_keyword' | 'zp_ad_product' | 'zp_ad_city';
 
 /** The stored export windows of `table` that overlap [from,to], weighted for that range (see ad-windows.ts). */
 async function adWindows(table: AdTable, a: RangeArgs): Promise<WeightedWindow[]> {
@@ -199,6 +200,7 @@ export async function meta(profileId: string): Promise<ZpMetaResponse> {
          select channel,period_from,period_to from zp_ad_campaign where profile_id=$1
          union all select channel,period_from,period_to from zp_ad_keyword where profile_id=$1
          union all select channel,period_from,period_to from zp_ad_product where profile_id=$1
+         union all select channel,period_from,period_to from zp_ad_city where profile_id=$1
        ) x group by 1,2,3 order by 2`,
       [profileId]
     ),
@@ -230,7 +232,7 @@ export async function meta(profileId: string): Promise<ZpMetaResponse> {
     inventory: { snapshots: snaps.map((r) => r.s) },
     categories: d.categories,
     channels: CHANNELS,
-    cities: d.cities.map(zpCity),
+    cities: [...new Set(d.cities.map(zpCity))].sort(),
     campaigns: [...d.campaigns.values()].map((c) => ({
       name: c.name,
       channel: c.channel,
@@ -379,21 +381,41 @@ export async function geo(a: RangeArgs): Promise<ZpGeoResponse> {
      where ${salesWhere(a, sp)} group by 1`,
     sp
   );
-  const cityMap = new Map<string, { state: string; sums: Sums }>();
-  const stateMap = new Map<string, Sums>();
-  for (const r of rows) {
-    const city = zpCity(r.city);
-    const state = stateOfCity(r.city);
-    const s = salesRow(r);
-    const cur = cityMap.get(city) ?? { state, sums: blank() };
-    addInto(cur.sums, s);
-    cityMap.set(city, cur);
-    addInto(getOrBlank(stateMap, state), s);
+  const cities = new Map<string, ZpGeoRow>();
+  const states = new Map<string, ZpGeoRow>();
+  function add(rawCity: string, sums: Sums, source: 'hasSales' | 'hasAds') {
+    const city = zpCity(rawCity);
+    const state = stateOfCity(city);
+    for (const [map, key] of [[cities, city], [states, state]] as const) {
+      const id = key.toLowerCase();
+      const row = map.get(id) ?? { key, state, sums: blank(), hasSales: false, hasAds: false };
+      row[source] = true;
+      addInto(row.sums, sums);
+      map.set(id, row);
+    }
   }
-  return {
-    cities: [...cityMap.entries()].map(([key, v]) => ({ key, state: v.state, sums: v.sums })),
-    states: [...stateMap.entries()].map(([key, sums]) => ({ key, state: key, sums })),
-  };
+  for (const r of rows) add(r.city, salesRow(r), 'hasSales');
+
+  // City ads have no SKU or campaign identifier, so they cannot be allocated to a category.
+  const notes: string[] = [];
+  if (a.category) {
+    notes.push('Choose All categories to see city ads. Zepto city reports do not include categories.');
+  } else {
+    const picks = await adWindows('zp_ad_city', a);
+    if (picks.length) {
+      const params: unknown[] = [a.profileId];
+      const join = periodJoin('t', picks, params);
+      const ads = await q<Raw & { city: string }>(
+        `select t.city, ${ZP_AD_SUMS} from zp_ad_city t ${join} where t.profile_id=$1 group by 1`,
+        params
+      );
+      for (const r of ads) add(r.city, adsRow(r), 'hasAds');
+      if (isEstimated(picks)) notes.push(AD_NOTE_ESTIMATED);
+    } else {
+      notes.push('No city ad report covers this selection.');
+    }
+  }
+  return { cities: [...cities.values()], states: [...states.values()], notes };
 }
 
 // ── Keywords (search terms) ──────────────────────────────────────────

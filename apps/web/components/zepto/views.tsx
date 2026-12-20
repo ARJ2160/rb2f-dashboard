@@ -1,6 +1,6 @@
 'use client';
 
-import { blank, type MetricKey, type Sums, type ZpChannel } from '@dash/shared/zepto';
+import { addInto, blank, type MetricKey, type Sums, type ZpChannel } from '@dash/shared/zepto';
 import type { StateRow } from '@dash/shared';
 import { useState } from 'react';
 
@@ -401,30 +401,41 @@ function toStateRows(rows: { key: string; sums: Sums }[]): StateRow[] {
   }));
 }
 
+const CITY_AD_METRICS: MetricKey[] = [
+  'spend', 'asales', 'roas', 'acos', 'impr', 'clicks', 'ctr', 'cpc', 'cpm', 'atc', 'atcr', 'aunits', 'cvr',
+];
+
 export function CityView(p: ViewProps) {
   const [metric, setMetric] = useState<MapMetric>('sales');
   const [state, setState] = useState('');
   const { data, error, loading } = useLoad(() => zeptoApi.geo(p.profileId, rangeOf(p)), deps(p));
   const val = (s: Sums) => (metric === 'sales' ? s.rev : s.units);
   const fmt = metric === 'sales' ? fmtMoney : fmtInt;
-  const stateOfCity = new Map((data?.cities ?? []).map((c) => [c.key, c.state]));
-  const cityRows = (data?.cities ?? []).filter((c) => !state || stateOfCity.get(c.key) === state);
-  const rows = state ? cityRows : (data?.states ?? []);
+  const [groupAds, setGroupAds] = useState<'cities' | 'states'>('cities');
+  const selected = new Set(state.split(',').filter(Boolean));
+  const visible = (r: { state: string }) => !selected.size || selected.has(r.state);
+  const salesStates = (data?.states ?? []).filter((r) => r.hasSales);
+  const rows = state ? (data?.cities ?? []).filter((r) => r.hasSales && visible(r)) : salesStates;
+  const ads = (data?.[groupAds] ?? []).filter((r) => r.hasAds && visible(r));
+  const adTotal = blank();
+  for (const row of ads) addInto(adTotal, row.sums);
   const totShare = rows.reduce((a, r) => a + r.sums.rev, 0);
   const sorted = [...rows].sort((a, b) => val(b.sums) - val(a.sums));
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
-        <Select
-          label="Map metric"
-          value={metric}
-          onChange={(v) => setMetric(v as MapMetric)}
-          allLabel={null}
-          options={MAP_METRICS}
-        />
+        {salesStates.length > 0 && (
+          <Select
+            label="Map metric"
+            value={metric}
+            onChange={(v) => setMetric(v as MapMetric)}
+            allLabel={null}
+            options={MAP_METRICS}
+          />
+        )}
         <MultiSelect
-          label="State (city table)"
+          label="State"
           value={state}
           onChange={setState}
           allLabel="All states"
@@ -433,11 +444,39 @@ export function CityView(p: ViewProps) {
         {loading && <span className="loading loading-spinner loading-sm text-muted" />}
       </div>
       {error && <ErrorBox message={error} />}
-      {data && (
+      {data && <Notes notes={data.notes} />}
+      {data?.cities.some((r) => r.hasAds) && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="font-semibold">City ads</h3>
+            <Select
+              label="Group ads by"
+              value={groupAds}
+              onChange={(v) => setGroupAds(v as 'cities' | 'states')}
+              allLabel={null}
+              options={[{ value: 'cities', label: 'City' }, { value: 'states', label: 'State' }]}
+            />
+          </div>
+          {ads.length ? (
+            <>
+              <StatCards items={['spend', 'asales', 'roas', 'acos', 'impr', 'clicks', 'atc']} sums={adTotal} />
+              <MetricTable
+                rows={ads.map((r) => ({ key: r.key, sub: groupAds === 'cities' ? r.state : undefined, sums: r.sums }))}
+                nameHeader={groupAds === 'cities' ? 'City' : 'State'}
+                columns={CITY_AD_METRICS}
+                defaultShown={['spend', 'asales', 'roas', 'acos', 'impr', 'clicks', 'atc', 'aunits']}
+              />
+            </>
+          ) : (
+            <p className="text-sm text-muted">No city ads for the selected states.</p>
+          )}
+        </div>
+      )}
+      {data && salesStates.length > 0 && (
         <>
           <div className="grid gap-3 lg:grid-cols-[3fr_2fr]">
             <Card title={`${MAP_METRICS.find((m) => m.value === metric)!.label} by state`}>
-              <IndiaMap rows={toStateRows(data.states)} prev={null} metric={metric} />
+              <IndiaMap rows={toStateRows(salesStates)} prev={null} metric={metric} />
             </Card>
             <Card title={`${state || 'All states'} · top ${state ? 'cities' : 'states'}`}>
               <Donut

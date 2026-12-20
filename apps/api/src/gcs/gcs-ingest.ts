@@ -291,6 +291,20 @@ export const ZEPTO_REPORT_TYPES: readonly ReportType[] = [
     hint: 'Sponsored Brand keyword report',
   },
   {
+    id: 'sp_city',
+    label: 'SP City Ads',
+    folder: 'sponsored_products/city',
+    marketplace: 'zepto',
+    hint: 'Sponsored Product ads by city',
+  },
+  {
+    id: 'sb_city',
+    label: 'SB City Ads',
+    folder: 'sponsored_brands/city',
+    marketplace: 'zepto',
+    hint: 'Sponsored Brand ads by city',
+  },
+  {
     id: 'sp_product',
     label: 'SP Product',
     folder: 'sp_product',

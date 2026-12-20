@@ -42,7 +42,7 @@ const TABS: Array<ShellTab<Tab>> = [
   { id: 'dur', label: 'DUR', hint: 'Daily Units Report — SKU × date', icon: 'dur', group: 'Performance' },
   { id: 'category', label: 'Category', hint: 'Sales and ads by canonical category', icon: 'category', group: 'Analysis' },
   { id: 'asin', label: 'ASIN Level', hint: 'Per-SKU: ad metrics (SP+SB+SD) + revenue from Total Sales', icon: 'keywords', group: 'Analysis' },
-  { id: 'city', label: 'City Wise Data', hint: 'Sales by state and city, with the India map', icon: 'map', group: 'Analysis' },
+  { id: 'city', label: 'City Wise Data', hint: 'Sales and advertising by city and state', icon: 'map', group: 'Analysis' },
   { id: 'search', label: 'Search Terms', hint: 'SP / SB keyword performance', icon: 'keywords', group: 'Analysis' },
   { id: 'catadv', label: 'Category Advertised', hint: 'Ad metrics grouped by the advertised category', icon: 'category', group: 'Analysis' },
   { id: 'inventory', label: 'Inventory · DOC', hint: 'Stock by SKU with days of cover from the sales run rate', icon: 'inventory', group: 'Stock' },
@@ -102,7 +102,7 @@ export function ZeptoDashboard({
   const { latest, earliest } = bounds(meta);
   const hasData =
     !!meta && (meta.sales.rows > 0 || meta.ads.periods.length > 0 || meta.inventory.snapshots.length > 0);
-  const adsTab = tab === 'ads' || tab === 'search' || tab === 'catadv';
+  const adsTab = tab === 'ads' || tab === 'search' || tab === 'catadv' || tab === 'city';
 
   const toolbar = (
     <>
@@ -113,7 +113,7 @@ export function ZeptoDashboard({
         <MultiSelect label="Category" value={category} onChange={setCategory} options={meta.categories} allLabel="All categories" />
       )}
       {adsTab && (
-        <MultiSelect label="Channel" value={channel} onChange={setChannel} options={CHANNELS} allLabel="All channels" />
+        <MultiSelect label={tab === 'city' ? 'Ad channel' : 'Channel'} value={channel} onChange={setChannel} options={CHANNELS} allLabel="All channels" />
       )}
     </>
   );

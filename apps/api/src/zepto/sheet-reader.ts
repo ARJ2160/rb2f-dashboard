@@ -32,6 +32,8 @@ const TOKENS = new Set([
   'sku sub category',
   'units',
   // ad reports (campaign / keyword / product)
+  'cityname',
+  'city name',
   'campaignname',
   'campaigntype',
   'keywordname',

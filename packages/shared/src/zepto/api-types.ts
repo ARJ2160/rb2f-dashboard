@@ -62,10 +62,13 @@ export interface ZpDailyResponse {
 
 export interface ZpGeoRow {
   key: string;
+  hasSales: boolean;
+  hasAds: boolean;
   state: string;
   sums: Sums;
 }
 export interface ZpGeoResponse {
+  notes: string[];
   states: ZpGeoRow[];
   cities: ZpGeoRow[];
 }

@@ -70,7 +70,7 @@ async function build(profileId: string): Promise<Dims> {
       `select distinct campaign_name, product_id from zp_ad_product where profile_id=$1`,
       [profileId]
     ),
-    q<{ city: S }>(`select distinct city from zp_sales where profile_id=$1`, [profileId]),
+    q<{ city: S }>(`select city from zp_sales where profile_id=$1 union select city from zp_ad_city where profile_id=$1`, [profileId]),
   ]);
 
   // SKU → category

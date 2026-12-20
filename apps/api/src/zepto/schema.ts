@@ -148,6 +148,22 @@ export const zpAdProduct = pgTable(
   ]
 );
 
+/** City ads are an independent breakdown of campaign spend, never an additional source of spend. */
+export const zpAdCity = pgTable(
+  'zp_ad_city',
+  {
+    profileId: text('profile_id').notNull(),
+    periodFrom: date('period_from', { mode: 'string' }).notNull(),
+    periodTo: date('period_to', { mode: 'string' }).notNull(),
+    channel: text('channel').notNull(),
+    city: text('city').notNull(),
+    ...adMetrics,
+  },
+  (t) => [
+    primaryKey({ name: 'zp_ad_city_pk', columns: [t.profileId, t.periodFrom, t.periodTo, t.channel, t.city] }),
+  ]
+);
+
 /** SKU mapper: SKU ID → canonical category (+ name). Re-ingest replaces it. */
 export const zpSkuMap = pgTable(
   'zp_sku_map',

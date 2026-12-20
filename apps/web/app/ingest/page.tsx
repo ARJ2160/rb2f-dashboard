@@ -138,6 +138,8 @@ const CATALOG: Record<Marketplace, SlotGroup[]> = {
         { key: 'sp_keyword', label: 'SP Keyword Report', hint: 'Sponsored Product keyword report', reportType: 'sp_keyword', needsRange: true },
         { key: 'sb_keyword', label: 'SB Keyword Report', hint: 'Sponsored Brand keyword report', reportType: 'sb_keyword', needsRange: true },
         { key: 'sd_keyword', label: 'SD Keyword Report', hint: 'Sponsored Display keyword report', reportType: 'sd_keyword', needsRange: true },
+        { key: 'sp_city', label: 'SP City Ads', hint: 'Sponsored Product ads by city', reportType: 'sp_city', needsRange: true },
+        { key: 'sb_city', label: 'SB City Ads', hint: 'Sponsored Brand ads by city', reportType: 'sb_city', needsRange: true },
         { key: 'sp_product', label: 'SP Product Report', hint: 'Sponsored Product SKU report', reportType: 'sp_product', needsRange: true },
         { key: 'sb_product', label: 'SB Product Report', hint: 'Sponsored Brand SKU report', reportType: 'sb_product', needsRange: true },
         { key: 'sd_product', label: 'SD Product Report', hint: 'Sponsored Display SKU report', reportType: 'sd_product', needsRange: true },

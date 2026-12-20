@@ -3,8 +3,8 @@
  * (channel — SP/SB/SD — comes from the file/report-type name, since the ad
  * reports' columns are identical across channels).
  *
- * The ad reports (campaign / keyword / product) carry NO date column, so they
- * are stored against the export window (from the GCS filename `…_<YYYYMMDD>_<YYYYMMDD>`
+ * Ad reports with dates are stored by day. Undated campaign, keyword, product
+ * and city reports are stored against the export window (from the GCS filename `…_<YYYYMMDD>_<YYYYMMDD>`
  * or the date range chosen on manual upload), replace-by-period. Total Sales is
  * per-day (`Sales Date`); Inventory is a dated snapshot.
  */
@@ -17,6 +17,7 @@ export type ZpReportType =
   | 'zp_campaign' // SP/SB/SD campaign report (1 row per campaign)
   | 'zp_keyword' // SP/SB keyword report (1 row per keyword × campaign)
   | 'zp_product' // SP/SB/SD product report (1 row per SKU × campaign)
+  | 'zp_city' // SP/SB advertising by city
   | 'zp_sku_mapper' // SKU ID → category
   | 'zp_campaign_mapper' // campaign name → category
   | 'unknown';
@@ -27,6 +28,7 @@ export const ZP_REPORT_LABEL: Record<ZpReportType, string> = {
   zp_campaign: 'Zepto Campaign',
   zp_keyword: 'Zepto Keyword',
   zp_product: 'Zepto Product',
+  zp_city: 'Zepto City Ads',
   zp_sku_mapper: 'Zepto SKU mapper',
   zp_campaign_mapper: 'Zepto Campaign mapper',
   unknown: 'Not recognised',
@@ -43,4 +45,5 @@ export const ZP_AD_REPORTS: ReadonlySet<ZpReportType> = new Set<ZpReportType>([
   'zp_campaign',
   'zp_keyword',
   'zp_product',
+  'zp_city',
 ]);
