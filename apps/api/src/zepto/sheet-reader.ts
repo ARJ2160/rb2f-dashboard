@@ -50,7 +50,25 @@ const TOKENS = new Set([
   'category',
   // mappers
   'pvid sku id',
+  'sku',
+  'campaign',
+  'product category',
 ]);
+
+// Use the same spellings to score candidate rows and to parse the winning header.
+const HEADER_ALIASES = new Map([
+  ['skuname', 'sku name'],
+  ['skuid', 'sku id'],
+  ['skucode', 'sku code'],
+  ['product name', 'productname'],
+  ['product id', 'productid'],
+  ['pvid', 'pvid sku id'],
+]);
+
+function headerKey(value: unknown) {
+  const key = normKey(value);
+  return HEADER_ALIASES.get(key) ?? key;
+}
 
 function isBinary(buf: Buffer) {
   if (buf.length >= 2 && buf[0] === 0x50 && buf[1] === 0x4b) return true;
@@ -60,9 +78,9 @@ function isBinary(buf: Buffer) {
 /** Workbook / CSV → sheets with the header row located by content. */
 export function readZeptoWorkbook(buf: Buffer, fileName: string): Sheet[] {
   const binary = isBinary(buf);
-  // CSV: keep cells raw (Sales Date is dd-mm-yyyy; let our own date parser handle it).
-  const wb = XLSX.read(buf, {
-    type: 'buffer',
+  // CSV input is already UTF-8. Decode it explicitly even without a BOM, and keep dates raw.
+  const wb = XLSX.read(binary ? buf : new TextDecoder().decode(buf), {
+    type: binary ? 'buffer' : 'string',
     raw: !binary,
     cellDates: false,
     cellNF: false,
@@ -81,7 +99,7 @@ export function readZeptoWorkbook(buf: Buffer, fileName: string): Sheet[] {
     let h = -1,
       best = 0;
     for (let i = 0; i < Math.min(grid.length, 25); i++) {
-      const score = (grid[i] ?? []).filter((c) => c != null && TOKENS.has(normKey(c))).length;
+      const score = (grid[i] ?? []).filter((c) => c != null && TOKENS.has(headerKey(c))).length;
       if (score > best) {
         best = score;
         h = i;
@@ -94,7 +112,7 @@ export function readZeptoWorkbook(buf: Buffer, fileName: string): Sheet[] {
     out.push({
       fileName,
       sheetName: name,
-      headers: (grid[h] ?? []).map((c) => normKey(c)),
+      headers: (grid[h] ?? []).map(headerKey),
       rows: grid.slice(h + 1).filter((r) => r.some((c) => c != null && c !== '')),
     });
   }

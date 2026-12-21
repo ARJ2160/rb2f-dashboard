@@ -7,6 +7,7 @@ import { db, type Tx } from '../db/client';
 import { adDateReader } from './ad-dates';
 import { toUtf8Csv } from '../gcs/warehouse';
 import { invalidateZpDims } from './reports/dims';
+import { parseSkuNames, resolveSkuNames } from './sku-names';
 import { readZeptoWorkbook, type Sheet } from './sheet-reader';
 import {
   zpAdCampaign,
@@ -17,6 +18,7 @@ import {
   zpInventory,
   zpSales,
   zpSkuMap,
+  zpSkuNameMap,
 } from './schema';
 
 /* Zepto ingestion: one file → each sheet detected by its COLUMNS → parsed →
@@ -33,6 +35,8 @@ export interface ZpIngestOpts {
   to?: string;
   /** Explicit channel for an ad report when the file name doesn't carry one. */
   channel?: ZpChannel;
+  /** A GCS sync resolves names once after all of the brand's files have been read. */
+  deferSkuResolution?: boolean;
 }
 
 export interface ZpFileResult {
@@ -58,17 +62,18 @@ export function detectZepto(s: Sheet): ZpReportType {
 
   if (has('sales date', 'sku id') && any('gmv', 'quantity')) return 'zp_sales';
   if (has('sku code', 'units') && h.has('sku sub category')) return 'zp_inventory';
-  if (h.has('pvid sku id')) return 'zp_sku_mapper';
-  // Client SKU mappers: a "SKU Code" / "SKU ID" column next to names, with a Category table somewhere in the sheet.
-  if (any('sku code', 'sku id') && h.has('category') && !any('sales date', 'gmv', 'quantity', 'units', 'productid'))
-    return 'zp_sku_mapper';
   if (h.has('keywordname')) return 'zp_keyword';
   if (has('productid', 'productname')) return 'zp_product';
   if (has('campaignname', 'campaigntype')) return 'zp_campaign';
   if (any('cityname', 'city name', 'city') && has('spend', 'revenue', 'impressions')) return 'zp_city';
+  if (any('sales date', 'gmv', 'quantity', 'units', 'productid', 'impressions', 'spend', 'revenue', 'orders', 'clicks', 'atc'))
+    return 'unknown';
+  if (h.has('pvid sku id')) return 'zp_sku_mapper';
   // Campaign → Category sheet. Header spelling varies ("Campaign Name", "Campaign", "CampaignName").
-  if (h.has('category') && any(...CAMPAIGN_HEADERS) && !any('impressions', 'productid', 'keywordname', 'spend'))
-    return 'zp_campaign_mapper';
+  if (h.has('category') && any(...CAMPAIGN_HEADERS)) return 'zp_campaign_mapper';
+  // A mapper can identify products by name alone.
+  if (any(...SKU_CATEGORY_HEADERS) && any(...SKU_ID_HEADERS, 'sku name', 'productname') && !any(...CAMPAIGN_HEADERS))
+    return 'zp_sku_mapper';
   return 'unknown';
 }
 
@@ -479,8 +484,9 @@ export function parseProduct(
 type SkuMapRow = typeof zpSkuMap.$inferInsert;
 type CampMapRow = typeof zpCampaignMap.$inferInsert;
 
-/** SKU mapper: rows under `▼ CATEGORY` group headers — keep rows whose SKU-ID cell is a UUID. */
-const SKU_ID_HEADERS = ['pvid sku id', 'sku id', 'sku code'];
+// Some mappers label the UUID column simply "SKU". Other sheets use that heading for short names.
+const SKU_ID_HEADERS = ['pvid sku id', 'sku id', 'sku code', 'sku'];
+const SKU_CATEGORY_HEADERS = ['category', 'sku category', 'product category'];
 
 /** [first, last] column of the table holding column `i` — client mappers put several tables side by side,
  *  separated by blank header cells. */
@@ -498,14 +504,28 @@ function blockOf(headers: string[], i: number): [number, number] {
  * sheet's other tables, where every Category column maps the names to its left (e.g. A–C: full name /
  * short name → Category, F–H: SKU Code → full name → short name, L–M: short name → Category).
  */
-export function parseSkuMapper(s: Sheet, profileId: string): { records: SkuMapRow[]; warnings: string[] } {
-  const uuids = (i: number) => s.rows.filter((r) => UUID.test(str(cell(r, i)))).length;
-  const idCol =
-    s.headers
-      .map((h, i) => (SKU_ID_HEADERS.includes(h) ? i : -1))
-      .filter((i) => i >= 0)
-      .sort((x, y) => uuids(y) - uuids(x))[0] ?? -1;
-  if (idCol < 0 || !uuids(idCol)) return { records: [], warnings: ['No SKU-ID (UUID) column found in the SKU mapper.'] };
+export function parseSkuMapper(s: Sheet, profileId: string): {
+  records: SkuMapRow[];
+  names: (typeof zpSkuNameMap.$inferInsert)[];
+  warnings: string[];
+} {
+  if (!s.headers.includes('category')) {
+    s = { ...s, headers: s.headers.map((h) => (SKU_CATEGORY_HEADERS.includes(h) ? 'category' : h)) };
+  }
+  // Count each candidate once. On ties, prefer explicit ID headers over a generic SKU column.
+  let idCol = -1;
+  let best = 0;
+  for (const header of SKU_ID_HEADERS) {
+    for (const [i, h] of s.headers.entries()) {
+      if (h !== header) continue;
+      const count = s.rows.filter((r) => UUID.test(str(cell(r, i)))).length;
+      if (count > best) {
+        best = count;
+        idCol = i;
+      }
+    }
+  }
+  if (idCol < 0) return parseSkuNames(s, profileId);
 
   const [a, b] = blockOf(s.headers, idCol);
   const inBlock = (i: number) => i >= a && i <= b;
@@ -544,7 +564,7 @@ export function parseSkuMapper(s: Sheet, profileId: string): { records: SkuMapRo
   }
   const warnings = by.size ? [] : ['No SKU-ID rows found in the SKU mapper.'];
   if (noCat) warnings.push(`${noCat} SKU(s) in the mapper have no category that could be resolved.`);
-  return { records: [...by.values()], warnings };
+  return { records: [...by.values()], names: [], warnings };
 }
 
 export function parseCampaignMapper(
@@ -612,12 +632,45 @@ async function storeAdRows<T>(
   return rows.length;
 }
 
-async function storeSkuMap(profileId: string, rows: SkuMapRow[]) {
+async function storeSkuMap(profileId: string, { records, names }: ReturnType<typeof parseSkuMapper>) {
+  if (!records.length && !names.length) return 0;
   await db.transaction(async (tx: Tx) => {
-    await tx.delete(zpSkuMap).where(eq(zpSkuMap.profileId, profileId));
-    await chunked(rows, 1000, (part) => tx.insert(zpSkuMap).values(part));
+    if (names.length) {
+      await tx.delete(zpSkuNameMap).where(eq(zpSkuNameMap.profileId, profileId));
+      await chunked(names, 1000, (part) => tx.insert(zpSkuNameMap).values(part));
+    } else {
+      await tx.delete(zpSkuMap).where(eq(zpSkuMap.profileId, profileId));
+      await chunked(records, 1000, (part) => tx.insert(zpSkuMap).values(part));
+    }
   });
-  return rows.length;
+  return records.length + names.length;
+}
+
+/** One refresh per GCS batch, including when a later sync brings only new reports.
+ *  Replace inferred matches atomically and leave explicitly mapped IDs alone. */
+export async function refreshZeptoSkuNames(profileId: string) {
+  const names = await db.select().from(zpSkuNameMap).where(eq(zpSkuNameMap.profileId, profileId));
+  if (!names.length) return;
+  const products = await db
+    .select({ skuId: zpSales.skuId, skuName: zpSales.skuName })
+    .from(zpSales)
+    .where(eq(zpSales.profileId, profileId))
+    .union(
+      db.select({ skuId: zpAdProduct.productId, skuName: zpAdProduct.productName })
+        .from(zpAdProduct)
+        .where(eq(zpAdProduct.profileId, profileId))
+    )
+    .union(
+      db.select({ skuId: zpInventory.skuCode, skuName: zpInventory.skuName })
+        .from(zpInventory)
+        .where(eq(zpInventory.profileId, profileId))
+    );
+  const rows = resolveSkuNames(profileId, names, products);
+  await db.transaction(async (tx: Tx) => {
+    await tx.delete(zpSkuMap).where(and(eq(zpSkuMap.profileId, profileId), eq(zpSkuMap.byName, true)));
+    await chunked(rows, 1000, (part) => tx.insert(zpSkuMap).values(part).onConflictDoNothing());
+  });
+  invalidateZpDims(profileId);
 }
 
 async function storeCampaignMap(profileId: string, rows: CampMapRow[]) {
@@ -667,7 +720,11 @@ export async function ingestZeptoFile(
       rowsRead: s.rows.length,
     };
     if (type === 'unknown') {
-      results.push({ ...base, status: 'skipped', message: `Sheet "${s.sheetName}" is not a recognised Zepto report.` });
+      const source = /\.csv$/i.test(filename) ? 'CSV' : `Sheet "${s.sheetName}"`;
+      const message = /\bsku mapper\b/.test(normKey(filename))
+        ? `${source} needs Category and a SKU ID, SKU Code, SKU Name, SKU or ProductName column for a Zepto SKU mapper.`
+        : `${source} has no recognised Zepto report headers. Check the report type and column names.`;
+      results.push({ ...base, status: 'skipped', message });
       continue;
     }
     try {
@@ -696,7 +753,7 @@ export async function ingestZeptoFile(
         });
       } else if (type === 'zp_sku_mapper') {
         const p = parseSkuMapper(s, profileId);
-        const stored = p.records.length ? await storeSkuMap(profileId, p.records) : 0;
+        const stored = await storeSkuMap(profileId, p);
         results.push({ ...base, status: stored ? 'stored' : 'skipped', rowsStored: stored, ...(p.warnings.length ? { warnings: p.warnings } : {}) });
       } else if (type === 'zp_campaign_mapper') {
         const p = parseCampaignMapper(s, profileId);
@@ -789,7 +846,17 @@ export async function ingestZeptoFile(
       results.push({ ...base, status: 'error', message: (err as Error).message });
     }
   }
-  if (results.some((r) => r.status === 'stored')) invalidateZpDims(profileId);
+  const stored = results.filter((r) => r.status === 'stored');
+  if (stored.length) invalidateZpDims(profileId);
+  if (
+    !opts.deferSkuResolution &&
+    stored.some((r) =>
+      r.reportType === 'zp_sku_mapper' || r.reportType === 'zp_sales' ||
+      r.reportType === 'zp_inventory' || r.reportType === 'zp_product'
+    )
+  ) {
+    await refreshZeptoSkuNames(profileId);
+  }
   return results;
 }
 

@@ -1,6 +1,7 @@
 import { normKey, type ZpChannel } from '@dash/shared/zepto';
 
 import { q } from '../../blinkit/reports/queries';
+import { GCS_PROFILE_PREFIX, isGcsProfile } from '../../gcs/paths';
 
 /** Zepto dimensions: SKU → canonical category (SKU mapper) and campaign → category
     (campaign mapper, with the SKU-mapper category of its advertised products as a
@@ -29,17 +30,29 @@ export interface Dims {
   cities: string[];
 }
 
-const cache = new Map<string, Promise<Dims>>();
+const cache = new Map<string, { syncId?: string; dims: Promise<Dims> }>();
 export const invalidateZpDims = (profileId: string) => cache.delete(profileId);
-export const getZpDims = (profileId: string): Promise<Dims> => {
-  let p = cache.get(profileId);
-  if (!p) {
-    p = build(profileId);
-    cache.set(profileId, p);
-    p.catch(() => cache.delete(profileId));
+
+export async function getZpDims(profileId: string): Promise<Dims> {
+  // Cloud Run syncs in a different process. Its local invalidation cannot clear the API's cache.
+  let syncId: string | undefined;
+  if (isGcsProfile(profileId)) {
+    const [last] = await q<{ id: string }>(
+      `select id from sync_jobs where brand=$1 and marketplace='zepto' and profile_id=$2 and state='done'
+       order by started_at desc limit 1`,
+      [profileId.slice(GCS_PROFILE_PREFIX.length), profileId]
+    );
+    syncId = last?.id;
   }
-  return p;
-};
+  const cached = cache.get(profileId);
+  if (cached && cached.syncId === syncId) return cached.dims;
+  const dims = build(profileId);
+  cache.set(profileId, { syncId, dims });
+  dims.catch(() => {
+    if (cache.get(profileId)?.dims === dims) cache.delete(profileId);
+  });
+  return dims;
+}
 
 type S = string;
 

@@ -337,7 +337,7 @@ export const ZEPTO_REPORT_TYPES: readonly ReportType[] = [
     label: 'SKU Mapper',
     folder: 'sku_mapper',
     marketplace: 'zepto',
-    hint: 'Maps SKU ID (PVID) → canonical Category',
+    hint: 'Maps SKU ID (PVID), SKU Code, SKU Name, SKU or ProductName to Category',
   },
   {
     id: 'campaign_mapper',

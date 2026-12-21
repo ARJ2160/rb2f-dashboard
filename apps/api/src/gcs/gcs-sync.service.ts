@@ -17,7 +17,7 @@ import { log } from '../lib/logger';
 import { markDimsStale, rebuildCampaignDims } from '../reports/dims';
 import { ingestBlinkitFile } from '../blinkit/ingestion/ingest';
 import { ingestInstamartFile } from '../instamart/ingest';
-import { ingestZeptoFile } from '../zepto/ingest';
+import { ingestZeptoFile, refreshZeptoSkuNames } from '../zepto/ingest';
 import { ingestFlipkartFile } from '../flipkart/ingest';
 import { ingestMyntraFile } from '../myntra/ingest';
 import { ingestNykaaFile } from '../nykaa/ingest';
@@ -536,6 +536,9 @@ async function runSync(
       .where(and(eq(gcsObjects.profileId, folder.profileId), inArray(gcsObjects.objectName, gone)));
 
   job.current = null;
+  // A mapper may arrive ahead of the reports containing its IDs. Also retry an interrupted
+  // refresh when every source file is already marked stored in the ledger.
+  if (marketplace === 'zepto') await refreshZeptoSkuNames(folder.profileId);
   // Campaign filters / Branded-Competitor-Generic classes — rebuilt once per sync, like an upload batch.
   // (Blinkit's mapper-derived dimensions are refreshed by its own ingest.)
   if (anyStored && marketplace === 'amazon') {
@@ -576,7 +579,7 @@ async function ingestObject(
         : marketplace === 'swiggy_instamart'
           ? ingestInstamartFile(profileId, file, buffer)
           : marketplace === 'zepto'
-            ? ingestZeptoFile(profileId, file, buffer)
+            ? ingestZeptoFile(profileId, file, buffer, { deferSkuResolution: true })
             : marketplace === 'flipkart'
               ? ingestFlipkartFile(profileId, file, buffer)
               : marketplace === 'myntra'

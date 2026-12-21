@@ -1,4 +1,4 @@
-import { date, doublePrecision, index, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
+import { boolean, date, doublePrecision, index, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
 
 /**
  * Zepto tables (prefix `zp_`). Same storage model as the other marketplaces:
@@ -172,8 +172,20 @@ export const zpSkuMap = pgTable(
     skuId: text('sku_id').notNull(),
     skuName: text('sku_name').notNull().default(''),
     category: text('category').notNull().default(''),
+    byName: boolean('by_name').notNull().default(false),
   },
   (t) => [primaryKey({ name: 'zp_sku_map_pk', columns: [t.profileId, t.skuId] })]
+);
+
+/** Name-only mappers can arrive before the reports that supply Zepto IDs. */
+export const zpSkuNameMap = pgTable(
+  'zp_sku_name_map',
+  {
+    profileId: text('profile_id').notNull(),
+    nameKey: text('name_key').notNull(),
+    category: text('category').notNull(),
+  },
+  (t) => [primaryKey({ name: 'zp_sku_name_map_pk', columns: [t.profileId, t.nameKey] })]
 );
 
 /** Campaign mapper: campaign name → canonical category. Re-ingest replaces it. */
