@@ -4,7 +4,7 @@ import { date, doublePrecision, index, pgTable, primaryKey, text } from 'drizzle
     query time. Total Sales is dated (replace-by-date) + carries state; ad
     reports are period-level (replace-by-period). Re-exported from db/schema.ts. */
 
-/** Total Sales: one row per day × style × state. */
+/** Retain the seller SKU when available. A rounded Style ID can cover several products. */
 export const myDailyStyleSales = pgTable(
   'my_daily_style_sales',
   {
@@ -12,13 +12,33 @@ export const myDailyStyleSales = pgTable(
     date: date('date', { mode: 'string' }).notNull(),
     styleId: text('style_id').notNull(),
     state: text('state').notNull().default(''),
+    sellerSku: text('seller_sku').notNull().default(''),
+    articleType: text('article_type').notNull().default(''),
     title: text('title').notNull().default(''),
     revenue: doublePrecision('revenue').notNull().default(0),
     units: doublePrecision('units').notNull().default(0),
   },
   (t) => [
-    primaryKey({ name: 'my_daily_style_sales_pk', columns: [t.profileId, t.date, t.styleId, t.state] }),
+    primaryKey({ name: 'my_daily_style_sales_pk', columns: [t.profileId, t.date, t.styleId, t.state, t.sellerSku] }),
     index('my_daily_style_sales_date_idx').on(t.profileId, t.date),
+  ]
+);
+
+/** State summaries have an export window, not necessarily a day or style. */
+export const mySalesSummary = pgTable(
+  'my_sales_summary',
+  {
+    profileId: text('profile_id').notNull(),
+    periodFrom: date('period_from', { mode: 'string' }).notNull(),
+    periodTo: date('period_to', { mode: 'string' }).notNull(),
+    state: text('state').notNull().default(''),
+    styleId: text('style_id').notNull().default(''),
+    category: text('category').notNull().default(''),
+    revenue: doublePrecision('revenue').notNull(),
+    units: doublePrecision('units').notNull(),
+  },
+  (t) => [
+    primaryKey({ name: 'my_sales_summary_pk', columns: [t.profileId, t.periodFrom, t.periodTo, t.state, t.styleId, t.category] }),
   ]
 );
 
@@ -148,6 +168,17 @@ export const myStyleMap = pgTable(
     sellingPrice: doublePrecision('selling_price').notNull().default(0),
   },
   (t) => [primaryKey({ name: 'my_style_map_pk', columns: [t.profileId, t.styleId] })]
+);
+
+/** Exact, unambiguous seller SKU aliases from the current style mapper. */
+export const myStyleSkuMap = pgTable(
+  'my_style_sku_map',
+  {
+    profileId: text('profile_id').notNull(),
+    sellerSku: text('seller_sku').notNull(),
+    styleId: text('style_id').notNull(),
+  },
+  (t) => [primaryKey({ name: 'my_style_sku_map_pk', columns: [t.profileId, t.sellerSku] })]
 );
 
 export const myCampaignMap = pgTable(

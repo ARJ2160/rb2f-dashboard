@@ -169,6 +169,27 @@
       "when": 1797858490135,
       "tag": "0023_zepto_sku_names",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797865296792,
+      "tag": "0024_myntra_sales_summary",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797922416745,
+      "tag": "0025_myntra_style_skus",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797926669205,
+      "tag": "0026_meesho_br_details",
+      "breakpoints": true
     }
   ]
 }

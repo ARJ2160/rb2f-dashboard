@@ -4,6 +4,13 @@ import { date, doublePrecision, index, pgTable, primaryKey, text } from 'drizzle
 export const meDailySkuSales = pgTable('me_daily_sku_sales', {
   profileId: text('profile_id').notNull(), date: date('date', { mode: 'string' }).notNull(), sku: text('sku').notNull(), state: text('state').notNull().default(''),
   title: text('title').notNull().default(''), revenue: doublePrecision('revenue').notNull().default(0), units: doublePrecision('units').notNull().default(0),
+  category: text('category').notNull().default(''),
+  // Only order-level BRs carry statuses. Null distinguishes summary BRs from zero delivered.
+  netRevenue: doublePrecision('net_revenue'),
+  netUnits: doublePrecision('net_units'),
+  returnedUnits: doublePrecision('returned_units'),
+  rtoUnits: doublePrecision('rto_units'),
+  cancelledUnits: doublePrecision('cancelled_units'),
 }, (t) => [primaryKey({ name: 'me_daily_sku_sales_pk', columns: [t.profileId, t.date, t.sku, t.state] }), index('me_daily_sku_sales_date_idx').on(t.profileId, t.date)]);
 
 /** Order status aggregated per day × sku → net. */
