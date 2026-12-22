@@ -1,7 +1,13 @@
 'use client';
 
 import type { GcsBrand, GcsBrandsResponse, GcsFileEntry, GcsFileResult } from '@dash/shared';
-import { REPORT_TYPES } from '@dash/shared';
+import { REPORT_TYPES, isRetailMarket } from '@dash/shared';
+import { RetailDashboard } from '@/components/marketplace/dashboard';
+import { FK_REPORT_LABEL } from '@dash/shared/flipkart';
+import { MY_REPORT_LABEL } from '@dash/shared/myntra';
+import { NK_REPORT_LABEL } from '@dash/shared/nykaa';
+import { ME_REPORT_LABEL } from '@dash/shared/meesho';
+import { FC_REPORT_LABEL } from '@dash/shared/firstcry';
 import { BK_REPORT_LABEL } from '@dash/shared/blinkit';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -25,7 +31,7 @@ const MARKETPLACES: Array<{ id: Marketplace; label: string }> = [
   { id: 'flipkart', label: 'Flipkart' },
   { id: 'myntra', label: 'Myntra' },
   { id: 'nykaa', label: 'Nykaa' },
-  { id: 'firstcry', label: 'Firstcry' },
+  { id: 'firstcry', label: 'FirstCry' },
   { id: 'meesho', label: 'Meesho' },
 ];
 
@@ -36,9 +42,12 @@ const STATUS_STYLE: Record<string, string> = {
   error: 'badge-error',
 };
 
+const retailLabels: Record<string, string> = {
+  ...FK_REPORT_LABEL, ...MY_REPORT_LABEL, ...NK_REPORT_LABEL, ...ME_REPORT_LABEL, ...FC_REPORT_LABEL,
+};
 const reportLabel = (t: string) =>
   REPORT_TYPES[t as keyof typeof REPORT_TYPES]?.label ??
-  BK_REPORT_LABEL[t as keyof typeof BK_REPORT_LABEL] ??
+  BK_REPORT_LABEL[t as keyof typeof BK_REPORT_LABEL] ?? retailLabels[t] ??
   t;
 
 function fmtWhen(iso: string | null): string {
@@ -118,18 +127,21 @@ export default function GcsPage() {
     setMarketplaceState((known.includes(saved as Marketplace) ? saved : 'amazon') as Marketplace);
   }, []);
 
+  const selectedMarket = useRef(marketplace);
+  selectedMarket.current = marketplace;
   const load = useCallback(
     async (refresh = false, opts?: { quiet?: boolean }) => {
       if (!marketplace) return null;
       try {
         const r = await getGcsBrands(refresh, marketplace);
+        if (marketplace !== selectedMarket.current) return null;
         setInfo(r);
         return r;
       } catch (e) {
         // While a sync runs the dashboard polls every 1.5s; one poll can hit a
         // transient 502/503 (e.g. the API busy finishing a file). Keep the last
         // good data and let the next tick recover instead of flashing an error.
-        if (!opts?.quiet) setError((e as Error).message);
+        if (!opts?.quiet && selectedMarket.current === marketplace) setError((e as Error).message);
         return null;
       }
     },
@@ -138,6 +150,7 @@ export default function GcsPage() {
 
   const setMarketplace = (m: Marketplace) => {
     if (m === marketplace) return;
+    selectedMarket.current = m;
     setInfo(null);
     setShowFiles(false);
     setError(null);
@@ -270,7 +283,7 @@ export default function GcsPage() {
           </div>
 
           <div
-            className="inline-flex rounded-xl border border-line bg-side p-1"
+            className="inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-line bg-side p-1"
             role="radiogroup"
             aria-label="Marketplace"
           >
@@ -456,6 +469,17 @@ export default function GcsPage() {
               </>
             )
           }
+        />
+      )}
+
+      {current && isRetailMarket(marketplace) && (
+        <RetailDashboard
+          key={`${marketplace}:${current.profileId}:${version}`}
+          market={marketplace}
+          profileId={current.profileId}
+          brand={current.brand}
+          running={running}
+          lastSync={fmtWhen(current.lastSyncedAt)}
         />
       )}
 

@@ -22,7 +22,7 @@ const MARKETPLACES: Array<{ id: Marketplace; label: string }> = [
   { id: 'flipkart', label: 'Flipkart' },
   { id: 'myntra', label: 'Myntra' },
   { id: 'nykaa', label: 'Nykaa' },
-  { id: 'firstcry', label: 'Firstcry' },
+  { id: 'firstcry', label: 'FirstCry' },
   { id: 'meesho', label: 'Meesho' },
 ];
 
@@ -167,7 +167,7 @@ const CATALOG: Record<Marketplace, SlotGroup[]> = {
       slots: [
         { key: 'campaign', label: 'Campaign', hint: 'Campaign-level ad metrics (summary)', reportType: 'campaign', needsRange: true },
         { key: 'consolidated_fsn', label: 'Consolidated FSN', hint: 'Advertised FSN (ASIN-level)', reportType: 'consolidated_fsn', needsRange: true },
-        { key: 'placement', label: 'Placement', hint: 'Placement performance', reportType: 'placement', needsRange: true },
+        { key: 'placement', label: 'Placement Performance', hint: 'Summary by placement', reportType: 'placement', needsRange: true },
         { key: 'search_term', label: 'Search Term', hint: 'Customer search terms', reportType: 'search_term', needsRange: true },
         { key: 'keyword', label: 'Keyword', hint: 'Keyword report', reportType: 'keyword', needsRange: true },
       ],
@@ -184,7 +184,7 @@ const CATALOG: Record<Marketplace, SlotGroup[]> = {
     {
       group: 'Sales',
       slots: [
-        { key: 'total_sales', label: 'Total Sales', hint: 'Style × day × state sales', reportType: 'total_sales' },
+        { key: 'total_sales', label: 'Total Sales', hint: 'Dated style sales or state totals for the selected period', reportType: 'total_sales', needsRange: true },
       ],
     },
     {
@@ -193,9 +193,9 @@ const CATALOG: Record<Marketplace, SlotGroup[]> = {
         { key: 'campaign', label: 'Campaign', hint: 'Campaign-level ad metrics', reportType: 'campaign', needsRange: true },
         { key: 'product', label: 'Product', hint: 'Advertised Style (ASIN-level)', reportType: 'product', needsRange: true },
         { key: 'placement', label: 'Placement', hint: 'Placement report', reportType: 'placement', needsRange: true },
-        { key: 'search_term', label: 'Search Term', hint: 'Keyword-targeting search terms', reportType: 'search_term', needsRange: true },
-        { key: 'targeting', label: 'Targeting', hint: 'Product + keyword targeting (merged)', reportType: 'targeting', needsRange: true },
-        { key: 'top_search_terms', label: 'Top Search Terms', hint: 'Platform demand / SOV', reportType: 'top_search_terms', needsRange: true },
+        { key: 'search_term', label: 'Keyword Targeting Search Term', hint: 'Customer search terms by campaign', reportType: 'search_term', needsRange: true },
+        { key: 'targeting', label: 'Product Targeting', hint: 'Performance by targeted product', reportType: 'targeting', needsRange: true },
+        { key: 'top_search_terms', label: 'Platform Top Search Terms', hint: 'Search volume and rank across Myntra', reportType: 'top_search_terms', needsRange: true },
       ],
     },
     {
@@ -220,7 +220,6 @@ const CATALOG: Record<Marketplace, SlotGroup[]> = {
         { key: 'ad_report', label: 'Ad Report', hint: 'Campaign-level ad metrics', reportType: 'ad_report', needsRange: true },
         { key: 'sku_report', label: 'SKU Report', hint: 'Advertised SKU (ASIN-level)', reportType: 'sku_report', needsRange: true },
         { key: 'placement', label: 'Placement', hint: 'Placement report', reportType: 'placement', needsRange: true },
-        { key: 'search_term', label: 'Search Term', hint: 'Search terms, if present in the Ad Report', reportType: 'search_term', needsRange: true },
         { key: 'sku_sov', label: 'SKU SOV', hint: 'Share of voice per SKU', reportType: 'sku_sov', needsRange: true },
       ],
     },
@@ -244,7 +243,7 @@ const CATALOG: Record<Marketplace, SlotGroup[]> = {
       slots: [
         { key: 'perf_product', label: 'Performance Product', hint: 'Advertised SKU (ASIN-level)', reportType: 'perf_product', needsRange: true },
         { key: 'perf_category', label: 'Performance Category', hint: 'Category-level ad metrics (pre-rolled)', reportType: 'perf_category', needsRange: true },
-        { key: 'perf_keyword', label: 'Performance Keyword', hint: 'Keyword ad metrics', reportType: 'perf_keyword', needsRange: true },
+        { key: 'perf_keyword', label: 'Performance Keyword', hint: 'Powers the Search Terms view', reportType: 'perf_keyword', needsRange: true },
       ],
     },
     {
@@ -469,6 +468,9 @@ export default function IngestPage() {
       </div>
 
       {/* ── Brand + dates + marketplace ── */}
+      {marketplace === 'flipkart' && (
+        <p className="text-sm text-muted">Each ad summary uploads separately. Select the exact export dates and start a new batch for a different period.</p>
+      )}
       <section className="grid gap-4 rounded-xl border border-line bg-surface p-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between">

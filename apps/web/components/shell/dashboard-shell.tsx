@@ -6,7 +6,7 @@ import { DateRangePicker } from '@/components/date-picker';
 import { isoAddDays } from '@/lib/format';
 
 import { Icon, type IconName } from './icons';
-import { MarketplaceLogo } from './marketplace-logo';
+import { MarketplaceLogo, type LogoMarketplace } from './marketplace-logo';
 
 /* Shared frame for the Amazon and Blinkit dashboards: a left sidebar with the
    report tabs (collapsible, remembered per browser), a filter bar on top and
@@ -22,13 +22,18 @@ export interface ShellTab<T extends string> {
   group?: string;
 }
 
-export type MarketplaceId = 'amazon' | 'blinkit' | 'swiggy_instamart' | 'zepto';
+export type MarketplaceId = LogoMarketplace;
 
 const MARK: Record<MarketplaceId, { label: string }> = {
   amazon: { label: 'Amazon' },
   blinkit: { label: 'Blinkit' },
   swiggy_instamart: { label: 'Swiggy Instamart' },
   zepto: { label: 'Zepto' },
+  flipkart: { label: 'Flipkart' },
+  myntra: { label: 'Myntra' },
+  nykaa: { label: 'Nykaa' },
+  meesho: { label: 'Meesho' },
+  firstcry: { label: 'FirstCry' },
 };
 
 const COLLAPSE_KEY = 'dash.sidebarCollapsed';

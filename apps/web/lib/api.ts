@@ -92,6 +92,13 @@ export async function getCoverage(profileId: string): Promise<CoverageResponse> 
   return json(await fetch(`${API_URL}/api/reports/coverage?${qs({ profileId })}`, { cache: 'no-store' }));
 }
 
+export async function marketplaceReport<T>(
+  market: import('@dash/shared').RetailMarket, report: string, profileId: string,
+  filters: Record<string, string | undefined> = {}
+): Promise<T> {
+  return json(await fetch(`${API_URL}/api/${market}/${report}?${qs({ profileId, ...filters })}`, {cache:'no-store'}));
+}
+
 export type Filters = Record<string, string | undefined>;
 
 export async function getCategory(
@@ -414,7 +421,17 @@ export async function gcsIngestChunked(
   // Split into chunks that stay under the byte budget so no single POST nears
   // Cloud Run's 32 MiB cap. A lone file over the budget still goes in a chunk by
   // itself (best effort — a file over ~31 MiB cannot pass Cloud Run regardless).
-  const chunks = packBySize(files, maxBytesPerChunk);
+  // Each Flipkart ad file is a separate summary. Upload it independently,
+  // then request a single sync so the per-market cooldown cannot skip files.
+  const summaries = new Set(['campaign', 'consolidated_fsn', 'placement', 'search_term', 'keyword']);
+  const separate = (file: File) => {
+    const a = byName.get(file.name);
+    return a?.marketplace === 'flipkart' && summaries.has(a.reportType);
+  };
+  const chunks = [
+    ...packBySize(files.filter(f => !separate(f)), maxBytesPerChunk),
+    ...files.filter(separate).map(f => [f]),
+  ];
 
   const touched = new Set<Marketplace>();
   for (const a of assignments) touched.add(a.marketplace);
