@@ -7,6 +7,7 @@ import { and, eq } from 'drizzle-orm';
 import { db } from '../db/client';
 import { meManualAds } from './schema';
 import { q } from '../blinkit/reports/queries';
+import { meeshoItems, meeshoNet } from './reports/sources';
 import { canonCat, getMeDims } from './reports/dims';
 
 export interface RangeArgs { profileId: string; from: string; to: string; category?: string | undefined }
@@ -21,9 +22,9 @@ export async function meta(profileId: string): Promise<MeMetaResponse> {
   const d = await getMeDims(profileId);
   const [[salesAgg], [ordAgg], [adAgg], unmappedSku] = await Promise.all([
     q<{ f: string; t: string; c: string }>(`select min(date) f, max(date) t, count(*) c from me_daily_sku_sales where profile_id=$1`, [profileId]),
-    q<{ f: string; t: string; c: string }>(`select min(date) f, max(date) t, count(*) c from me_order_agg where profile_id=$1`, [profileId]),
+    q<{ f: string; t: string; c: string }>(`select min(date) f, max(date) t, count(*) c from ${meeshoNet} orders where profile_id=$1`, [profileId]),
     q<{ c: string; spend: string }>(`select count(*) c, sum(spend) spend from me_manual_ads where profile_id=$1`, [profileId]),
-    q<{ sku: string; name: string; rev: string }>(`select sku, max(title) name, sum(revenue) rev from me_daily_sku_sales s where profile_id=$1 and not exists (select 1 from me_sku_map m where m.profile_id=s.profile_id and m.sku=s.sku) group by 1 order by 3 desc limit 50`, [profileId]),
+    q<{ sku: string; name: string; rev: string }>(`select sku, max(title) name, sum(revenue) rev from me_daily_sku_sales s where profile_id=$1 and not exists (select 1 from ${meeshoItems} m where m.profile_id=s.profile_id and m.sku=s.sku and m.category <> 'UNMAPPED') group by 1 order by 3 desc limit 50`, [profileId]),
   ]);
   const notes: string[] = [];
   if (!n(adAgg?.c)) notes.push('No ad spend entered — Meesho has no ad feed, so ACoS / TACoS / ROAS stay blank until you add spend under Ads.');
@@ -40,7 +41,7 @@ export async function meta(profileId: string): Promise<MeMetaResponse> {
 
 export async function groups(a: RangeArgs, groupBy: 'category' | 'sku'): Promise<MeGroupsResponse> {
   const d = await getMeDims(a.profileId); const byCat = groupBy === 'category'; const sp: unknown[] = [];
-  const sql = `select ${byCat ? `upper(coalesce(m.category,'UNMAPPED'))` : 's.sku'} k, sum(s.revenue) rev, sum(s.units) units from me_daily_sku_sales s left join me_sku_map m on m.profile_id=s.profile_id and m.sku=s.sku where ${salesWhere(a, sp)} group by 1`;
+  const sql = `select ${byCat ? `upper(coalesce(m.category,'UNMAPPED'))` : 's.sku'} k, sum(s.revenue) rev, sum(s.units) units from me_daily_sku_sales s left join ${meeshoItems} m on m.profile_id=s.profile_id and m.sku=s.sku where ${salesWhere(a, sp)} group by 1`;
   const salesRows = await q<Raw>(sql, sp);
   const map = new Map<string, Sums>(); for (const r of salesRows) addInto(getOrBlank(map, String(r.k)), salesRow(r));
   const total = blank();
@@ -51,9 +52,9 @@ export async function groups(a: RangeArgs, groupBy: 'category' | 'sku'): Promise
 
 export async function daily(a: RangeArgs): Promise<MeDailyResponse> {
   const sp: unknown[] = [];
-  const gross = await q<{ d: string; rev: string; units: string }>(`select s.date d, sum(s.revenue) rev, sum(s.units) units from me_daily_sku_sales s left join me_sku_map m on m.profile_id=s.profile_id and m.sku=s.sku where ${salesWhere(a, sp)} group by 1 order by 1`, sp);
+  const gross = await q<{ d: string; rev: string; units: string }>(`select s.date d, sum(s.revenue) rev, sum(s.units) units from me_daily_sku_sales s left join ${meeshoItems} m on m.profile_id=s.profile_id and m.sku=s.sku where ${salesWhere(a, sp)} group by 1 order by 1`, sp);
   const op: unknown[] = [];
-  const net = await q<{ d: string; nrev: string; nunits: string; ret: string; rto: string; canc: string }>(`select s.date d, sum(s.net_revenue) nrev, sum(s.net_units) nunits, sum(s.returned_units) ret, sum(s.rto_units) rto, sum(s.cancelled_units) canc from me_order_agg s left join me_sku_map m on m.profile_id=s.profile_id and m.sku=s.sku where ${salesWhere(a, op)} group by 1`, op);
+  const net = await q<{ d: string; nrev: string; nunits: string; ret: string; rto: string; canc: string }>(`select s.date d, sum(s.net_revenue) nrev, sum(s.net_units) nunits, sum(s.returned_units) ret, sum(s.rto_units) rto, sum(s.cancelled_units) canc from ${meeshoNet} s left join ${meeshoItems} m on m.profile_id=s.profile_id and m.sku=s.sku where ${salesWhere(a, op)} group by 1`, op);
   const [adAgg] = await q<Raw>(`select sum(spend) spend, sum(ad_sales) asales, sum(ad_units) aunits from me_manual_ads where profile_id=$1 and date between $2 and $3`, [a.profileId, a.from, a.to]);
   const netByD = new Map(net.map((r) => [r.d, r]));
   const dates = [...new Set([...gross.map((r) => r.d), ...net.map((r) => r.d)])].sort();
@@ -72,8 +73,8 @@ export async function dur(a: RangeArgs, metric: 'units' | 'rev' | 'net_units'): 
   const d = await getMeDims(a.profileId); const sp: unknown[] = [];
   const net = metric === 'net_units';
   const col = metric === 'rev' ? 's.revenue' : metric === 'net_units' ? 's.net_units' : 's.units';
-  const table = net ? 'me_order_agg' : 'me_daily_sku_sales';
-  const rows = await q<{ sku: string; d: string; v: string }>(`select s.sku sku, s.date d, sum(${col}) v from ${table} s left join me_sku_map m on m.profile_id=s.profile_id and m.sku=s.sku where ${salesWhere(a, sp)} group by 1,2`, sp);
+  const table = net ? meeshoNet : 'me_daily_sku_sales';
+  const rows = await q<{ sku: string; d: string; v: string }>(`select s.sku sku, s.date d, sum(${col}) v from ${table} s left join ${meeshoItems} m on m.profile_id=s.profile_id and m.sku=s.sku where ${salesWhere(a, sp)} group by 1,2`, sp);
   const dates = [...new Set(rows.map((r) => r.d))].sort(); const di = new Map(dates.map((x, i) => [x, i]));
   const bySku = new Map<string, number[]>();
   for (const r of rows) { let arr = bySku.get(r.sku); if (!arr) bySku.set(r.sku, (arr = new Array(dates.length).fill(0))); arr[di.get(r.d)!] = n(r.v); }
@@ -84,7 +85,7 @@ export async function dur(a: RangeArgs, metric: 'units' | 'rev' | 'net_units'): 
 
 export async function asinLevel(a: RangeArgs & { limit?: number }): Promise<MeAsinResponse> {
   const d = await getMeDims(a.profileId); const sp: unknown[] = [];
-  const rows = await q<{ k: string; rev: string; units: string }>(`select s.sku k, sum(s.revenue) rev, sum(s.units) units from me_daily_sku_sales s left join me_sku_map m on m.profile_id=s.profile_id and m.sku=s.sku where ${salesWhere(a, sp)} group by 1`, sp);
+  const rows = await q<{ k: string; rev: string; units: string }>(`select s.sku k, sum(s.revenue) rev, sum(s.units) units from me_daily_sku_sales s left join ${meeshoItems} m on m.profile_id=s.profile_id and m.sku=s.sku where ${salesWhere(a, sp)} group by 1`, sp);
   const total = blank();
   let out = rows.map((r) => { const sums = salesRow(r); addInto(total, sums); const dim = d.skus.get(r.k); return { sku: r.k, name: dim?.name || r.k, category: dim?.category || 'UNMAPPED', sums }; });
   out.sort((x, y) => y.sums.rev - x.sums.rev);
@@ -94,7 +95,7 @@ export async function asinLevel(a: RangeArgs & { limit?: number }): Promise<MeAs
 
 export async function geo(a: RangeArgs): Promise<MeGeoResponse> {
   const sp: unknown[] = [];
-  const rows = await q<{ state: string; rev: string; units: string }>(`select s.state state, sum(s.revenue) rev, sum(s.units) units from me_daily_sku_sales s left join me_sku_map m on m.profile_id=s.profile_id and m.sku=s.sku where ${salesWhere(a, sp)} and s.state <> '' group by 1`, sp);
+  const rows = await q<{ state: string; rev: string; units: string }>(`select s.state state, sum(s.revenue) rev, sum(s.units) units from me_daily_sku_sales s left join ${meeshoItems} m on m.profile_id=s.profile_id and m.sku=s.sku where ${salesWhere(a, sp)} and s.state <> '' group by 1`, sp);
   const out = rows.map((r) => ({ state: r.state, sums: salesRow(r) })); out.sort((x, y) => y.sums.rev - x.sums.rev);
   return { states: out };
 }
