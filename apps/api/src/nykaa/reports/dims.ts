@@ -1,12 +1,12 @@
+import { dimensionLoader } from '../../marketplace/dimensions';
 import { normKey } from '@dash/shared/nykaa';
 import { q } from '../../blinkit/reports/queries';
 export const canonCat = (s: string): string => s.trim().toUpperCase() || 'UNMAPPED';
 export interface SkuDim { sku: string; name: string; category: string; mapped: boolean }
 export interface CampaignDim { name: string; category: string; mapped: boolean }
 export interface Dims { skus: Map<string, SkuDim>; campaigns: Map<string, CampaignDim>; categories: string[] }
-const cache = new Map<string, Promise<Dims>>();
-export const invalidateNkDims = (profileId: string) => cache.delete(profileId);
-export const getNkDims = (profileId: string): Promise<Dims> => { let p = cache.get(profileId); if (!p) { p = build(profileId); cache.set(profileId, p); p.catch(() => cache.delete(profileId)); } return p; };
+export const { get: getNkDims, invalidate: invalidateNkDims } = dimensionLoader(build);
+
 type S = string;
 async function build(profileId: string): Promise<Dims> {
   const [skuRows, nameRows, campMapRows, campRows, adSkuRows] = await Promise.all([
