@@ -1,11 +1,12 @@
 import { FK_REPORT_LABEL, type FkReportType } from '@dash/shared/flipkart';
 import { and, eq, inArray } from 'drizzle-orm';
 
-import { fileDateRange, inferDateOrder, num, str, toISODate } from '../blinkit/ingestion/clean';
+import { inferDateOrder, num, str, toISODate } from '../blinkit/ingestion/clean';
+import { accumulateAd, exportPeriod } from '../marketplace/imports';
 import { db, type Tx } from '../db/client';
 import { toUtf8Csv } from '../gcs/warehouse';
 import { invalidateFkDims } from './reports/dims';
-import { readFlipkartWorkbook, type Sheet } from './sheet-reader';
+import { FK_HEADERS, readFlipkartWorkbook, type Sheet } from './sheet-reader';
 import {
   fkAdCampaign,
   fkAdFsn,
@@ -23,10 +24,7 @@ import {
    carry no date, so they are stored against the export window
    (replace-by-period). Used by the GCS sync (`<brand>/flipkart/…`).
 
-   TODO: the column aliases below are a best guess from the brief — confirm each
-   `colOf(...)` list and `detectFlipkart` signature against a real Flipkart
-   export, then delete this note. Everything downstream (schema, reports, views)
-   keys off these, so only the column spellings should ever need to change. */
+   TODO: confirm the remaining Earn More and ad aliases against real exports. */
 
 export interface FkIngestOpts {
   from?: string;
@@ -62,24 +60,31 @@ const has = (s: Sheet, ...names: string[]) => names.some((n) => s.headers.includ
 
 export function detectFlipkart(s: Sheet): FkReportType {
   if (!s.headers.length) return 'unknown';
-  const metric = has(s, 'spend', 'ad spend', 'impressions', 'clicks', 'ad sales');
-  const fsn = has(s, 'fsn');
+  const metric = has(s, 'views', 'spend', 'ad spend', 'impressions', 'clicks', 'ad sales');
+  const fsn = has(s, ...FK_HEADERS.fsn);
+  const product = fsn || has(s, 'listing id');
   const campaign = has(s, 'campaign', 'campaign name');
 
   // sales-side (per-row date)
-  if (fsn && has(s, 'returns', 'return units', 'cancellations', 'cancelled units', 'net revenue', 'net units'))
+  if (product && has(s, 'returns', 'return units', 'cancellations', 'cancelled units', 'net revenue', 'net units'))
     return 'fk_earn_more';
-  if (fsn && has(s, 'impressions', 'views') && has(s, 'clicks') && !campaign) return 'fk_traffic';
+  const trafficKey = product && has(s, ...FK_HEADERS.trafficDate);
+  const views = has(s, ...FK_HEADERS.trafficViews);
+  const clicks = has(s, ...FK_HEADERS.trafficClicks);
+  if (trafficKey && views && clicks && !campaign && !has(s, 'spend', 'ad spend', 'ad sales')) return 'fk_traffic';
 
   // ads (period)
   if (has(s, 'placement') && metric) return 'fk_ad_placement';
   if (has(s, 'search term', 'customer search term') && metric) return 'fk_ad_search_term';
   if (has(s, 'keyword') && metric) return 'fk_ad_keyword';
-  if (fsn && campaign && metric) return 'fk_ad_fsn';
+  const consolidated = (campaign && fsn) ||
+    (!campaign && has(s, 'ad sales', 'ad spend', 'spend')) ||
+    /consolidated[ _-]fsn/i.test(s.fileName);
+  if (product && metric && consolidated) return 'fk_ad_fsn';
   if (campaign && metric) return 'fk_ad_campaign';
 
   // mappers (no metric columns)
-  if (fsn && has(s, 'category')) return 'fk_fsn_mapper';
+  if (fsn && has(s, 'category') && !views && !clicks && !has(s, 'impression date')) return 'fk_fsn_mapper';
   if (campaign && has(s, 'category')) return 'fk_campaign_mapper';
   return 'unknown';
 }
@@ -89,22 +94,26 @@ export function detectFlipkart(s: Sheet): FkReportType {
 type SalesRow = typeof fkDailyFsnSales.$inferInsert;
 type ReturnsRow = typeof fkDailyFsnReturns.$inferInsert;
 
+// Listing IDs in the seller export are LST + 16-character FSN + 6-character suffix.
+const LISTING_ID = /^LST([A-Z0-9]{16})[A-Z0-9]{6}$/;
+
 export function parseTraffic(s: Sheet, profileId: string) {
   const c = {
-    date: colOf(s, 'date'),
-    fsn: colOf(s, 'fsn'),
-    title: colOf(s, 'title', 'product'),
+    date: colOf(s, ...FK_HEADERS.trafficDate),
+    fsn: colOf(s, ...FK_HEADERS.fsn),
+    listing: colOf(s, 'listing id'),
+    title: colOf(s, ...FK_HEADERS.title),
     rev: colOf(s, 'revenue', 'gmv'),
-    units: colOf(s, 'units', 'quantity'),
-    impr: colOf(s, 'impressions', 'views'),
-    clicks: colOf(s, 'clicks'),
+    units: colOf(s, ...FK_HEADERS.trafficUnits),
+    impr: colOf(s, ...FK_HEADERS.trafficViews),
+    clicks: colOf(s, ...FK_HEADERS.trafficClicks),
   };
   const order = inferDateOrder(s.rows.map((r) => cell(r, c.date)), s.fileName);
   const by = new Map<string, SalesRow>();
   let bad = 0;
   for (const r of s.rows) {
     const date = toISODate(cell(r, c.date), order);
-    const fsn = str(cell(r, c.fsn));
+    const fsn = str(cell(r, c.fsn)) || str(cell(r, c.listing)).match(LISTING_ID)?.[1];
     if (!date || !fsn) {
       bad++;
       continue;
@@ -128,8 +137,9 @@ export function parseTraffic(s: Sheet, profileId: string) {
 
 export function parseEarnMore(s: Sheet, profileId: string) {
   const c = {
-    date: colOf(s, 'date'),
-    fsn: colOf(s, 'fsn'),
+    date: colOf(s, 'date', 'order date'),
+    fsn: colOf(s, ...FK_HEADERS.fsn),
+    listing: colOf(s, 'listing id'),
     ret: colOf(s, 'returns', 'return units'),
     canc: colOf(s, 'cancellations', 'cancelled units'),
     netRev: colOf(s, 'net revenue'),
@@ -140,7 +150,7 @@ export function parseEarnMore(s: Sheet, profileId: string) {
   let bad = 0;
   for (const r of s.rows) {
     const date = toISODate(cell(r, c.date), order);
-    const fsn = str(cell(r, c.fsn));
+    const fsn = str(cell(r, c.fsn)) || str(cell(r, c.listing)).match(LISTING_ID)?.[1];
     if (!date || !fsn) {
       bad++;
       continue;
@@ -168,7 +178,7 @@ const adCols = (s: Sheet) => ({
   impr: colOf(s, 'impressions', 'views'),
   clicks: colOf(s, 'clicks'),
   spend: colOf(s, 'spend', 'ad spend'),
-  asales: colOf(s, 'ad sales', 'revenue', 'gmv'),
+  asales: colOf(s, 'ad sales', 'revenue', 'gmv', 'sales'),
   aunits: colOf(s, 'ad units', 'units', 'quantity'),
 });
 const adMetrics = (r: unknown[], c: ReturnType<typeof adCols>) => ({
@@ -199,12 +209,12 @@ export function parseCampaign(s: Sheet, profileId: string, from: string, to: str
   let bad = 0;
   for (const r of s.rows) {
     const campaignName = str(cell(r, c.name));
-    const campaignId = str(cell(r, c.cid));
+    const campaignId = str(cell(r, c.cid)) || str(cell(r, c.name));
     if (!campaignName) {
       bad++;
       continue;
     }
-    by.set(`${campaignId}${campaignName}`, {
+    accumulateAd(by, JSON.stringify([campaignId, campaignName]), {
       profileId,
       periodFrom: from,
       periodTo: to,
@@ -220,17 +230,23 @@ export function parseCampaign(s: Sheet, profileId: string, from: string, to: str
 
 export function parseAdFsn(s: Sheet, profileId: string, from: string, to: string) {
   const a = adCols(s);
-  const c = { cid: colOf(s, 'campaign id'), name: colOf(s, 'campaign', 'campaign name'), fsn: colOf(s, 'fsn'), title: colOf(s, 'title', 'product') };
+  const c = {
+    cid: colOf(s, 'campaign id'),
+    name: colOf(s, 'campaign', 'campaign name'),
+    fsn: colOf(s, ...FK_HEADERS.fsn),
+    listing: colOf(s, 'listing id'),
+    title: colOf(s, ...FK_HEADERS.title),
+  };
   const by = new Map<string, FsnAdRow>();
   let bad = 0;
   for (const r of s.rows) {
-    const fsn = str(cell(r, c.fsn));
-    const campaignId = str(cell(r, c.cid));
+    const fsn = str(cell(r, c.fsn)) || str(cell(r, c.listing)).match(LISTING_ID)?.[1];
+    const campaignId = str(cell(r, c.cid)) || str(cell(r, c.name));
     if (!fsn) {
       bad++;
       continue;
     }
-    by.set(`${campaignId}${fsn}`, {
+    accumulateAd(by, JSON.stringify([campaignId, fsn]), {
       profileId,
       periodFrom: from,
       periodTo: to,
@@ -251,12 +267,12 @@ export function parsePlacement(s: Sheet, profileId: string, from: string, to: st
   let bad = 0;
   for (const r of s.rows) {
     const placement = str(cell(r, c.placement));
-    const campaignId = str(cell(r, c.cid));
+    const campaignId = str(cell(r, c.cid)) || str(cell(r, c.name));
     if (!placement) {
       bad++;
       continue;
     }
-    by.set(`${campaignId}${placement}`, {
+    accumulateAd(by, JSON.stringify([campaignId, placement]), {
       profileId,
       periodFrom: from,
       periodTo: to,
@@ -276,13 +292,13 @@ export function parseSearchTerm(s: Sheet, profileId: string, from: string, to: s
   let bad = 0;
   for (const r of s.rows) {
     const searchTerm = str(cell(r, c.term)).toLowerCase();
-    const campaignId = str(cell(r, c.cid));
+    const campaignId = str(cell(r, c.cid)) || str(cell(r, c.name));
     const matchType = str(cell(r, c.match)).toLowerCase();
     if (!searchTerm) {
       bad++;
       continue;
     }
-    by.set(`${campaignId}${searchTerm}${matchType}`, {
+    accumulateAd(by, JSON.stringify([campaignId, searchTerm, matchType]), {
       profileId,
       periodFrom: from,
       periodTo: to,
@@ -303,13 +319,13 @@ export function parseKeyword(s: Sheet, profileId: string, from: string, to: stri
   let bad = 0;
   for (const r of s.rows) {
     const keyword = str(cell(r, c.kw));
-    const campaignId = str(cell(r, c.cid));
+    const campaignId = str(cell(r, c.cid)) || str(cell(r, c.name));
     const matchType = str(cell(r, c.match)).toLowerCase();
     if (!keyword) {
       bad++;
       continue;
     }
-    by.set(`${campaignId}${keyword}${matchType}`, {
+    accumulateAd(by, JSON.stringify([campaignId, keyword, matchType]), {
       profileId,
       periodFrom: from,
       periodTo: to,
@@ -329,7 +345,12 @@ type FsnMapRow = typeof fkFsnMap.$inferInsert;
 type CampMapRow = typeof fkCampaignMap.$inferInsert;
 
 export function parseFsnMapper(s: Sheet, profileId: string) {
-  const c = { fsn: colOf(s, 'fsn'), title: colOf(s, 'title', 'product'), cat: colOf(s, 'category'), price: colOf(s, 'selling price') };
+  const c = {
+    fsn: colOf(s, ...FK_HEADERS.fsn),
+    title: colOf(s, ...FK_HEADERS.title),
+    cat: colOf(s, 'category'),
+    price: colOf(s, ...FK_HEADERS.sellingPrice),
+  };
   const by = new Map<string, FsnMapRow>();
   for (const r of s.rows) {
     const fsn = str(cell(r, c.fsn));
@@ -392,15 +413,6 @@ async function replaceAll<T extends { profileId: unknown }>(table: typeof fkFsnM
 
 // ── One file ─────────────────────────────────────────────────────────
 
-const todayISO = () => new Date().toISOString().slice(0, 10);
-function windowFor(fileName: string, opts: FkIngestOpts): [string, string] {
-  const fromName = fileDateRange(fileName);
-  if (fromName) return fromName;
-  if (opts.from && opts.to) return [opts.from, opts.to];
-  const d = opts.from ?? opts.to ?? todayISO();
-  return [d, d];
-}
-
 export async function ingestFlipkartFile(
   profileId: string,
   filename: string,
@@ -440,7 +452,7 @@ export async function ingestFlipkartFile(
         results.push({ ...base, status: stored ? 'stored' : 'skipped', rowsStored: stored, ...(p.warnings.length ? { warnings: p.warnings } : {}) });
       } else {
         // ad reports — dateless → export window
-        const [from, to] = windowFor(filename, opts);
+        const [from, to] = exportPeriod(filename, opts);
         let stored = 0;
         let warnings: string[] = [];
         if (type === 'fk_ad_campaign') {

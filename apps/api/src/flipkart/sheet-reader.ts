@@ -1,4 +1,4 @@
-import { normKey } from '@dash/shared/blinkit';
+import { reportHeader } from '../marketplace/imports';
 import * as XLSX from 'xlsx';
 
 /**
@@ -14,23 +14,24 @@ export interface Sheet {
   rows: unknown[][];
 }
 
-// NOTE: tokens are the normalised (lower-cased, space-collapsed) header cells we
-// expect across Flipkart's exports. TODO: confirm against real export headers —
-// Flipkart's exact column labels are not yet pinned, so add the real spellings
-// here and in the `colOf(...)` alias lists in ingest.ts when a sample lands.
-const TOKENS = new Set([
-  'fsn',
-  'product',
-  'title',
-  'date',
+// Use the same normalised aliases for header scoring, detection and parsing.
+export const FK_HEADERS = {
+  fsn: ['fsn', 'flipkart serial number'],
+  title: ['title', 'product title', 'product'],
+  sellingPrice: ['selling price', 'sp'],
+  // In listing-level traffic, Date is only the day of the month.
+  trafficDate: ['impression date', 'date'],
+  trafficUnits: ['units', 'quantity', 'sales'],
+  trafficViews: ['impressions', 'views', 'product views'],
+  trafficClicks: ['clicks', 'product clicks'],
+};
+
+const TOKENS = new Set(['order date', 'sales', 'term',
+  ...Object.values(FK_HEADERS).flat(),
   // traffic / total sales
+  'listing id',
   'revenue',
   'gmv',
-  'units',
-  'quantity',
-  'impressions',
-  'views',
-  'clicks',
   // earn more
   'returns',
   'return units',
@@ -53,7 +54,6 @@ const TOKENS = new Set([
   'match type',
   // mappers
   'category',
-  'selling price',
   'sku',
   'city',
 ]);
@@ -75,7 +75,7 @@ export function readFlipkartWorkbook(buf: Buffer, fileName: string): Sheet[] {
     let h = -1,
       best = 0;
     for (let i = 0; i < Math.min(grid.length, 25); i++) {
-      const score = (grid[i] ?? []).filter((c) => c != null && TOKENS.has(normKey(c))).length;
+      const score = (grid[i] ?? []).filter((c) => c != null && TOKENS.has(reportHeader(c))).length;
       if (score > best) {
         best = score;
         h = i;
@@ -88,7 +88,7 @@ export function readFlipkartWorkbook(buf: Buffer, fileName: string): Sheet[] {
     out.push({
       fileName,
       sheetName: name,
-      headers: (grid[h] ?? []).map((c) => normKey(c)),
+      headers: (grid[h] ?? []).map((c) => reportHeader(c)),
       rows: grid.slice(h + 1).filter((r) => r.some((c) => c != null && c !== '')),
     });
   }
