@@ -19,6 +19,8 @@ import { uploadsRouter } from './ingestion/uploads.router';
 import { log } from './lib/logger';
 import { errorHandler, notFound } from './middleware/error-handler';
 import { rateLimit } from './middleware/rate-limit';
+import { retailMarkets } from '@dash/shared';
+import { retailRouter } from './marketplace/router';
 import { reportsRouter } from './reports/reports.router';
 
 const MINUTE = 60_000;
@@ -90,6 +92,7 @@ export function createApp() {
   app.use('/api/blinkit', blinkitRouter);
   app.use('/api/instamart', instamartRouter);
   app.use('/api/zepto', zeptoRouter);
+  for (const market of retailMarkets) app.use(`/api/${market}/dashboard`, retailRouter(market));
   app.use('/api/flipkart', flipkartRouter);
   app.use('/api/myntra', myntraRouter);
   app.use('/api/nykaa', nykaaRouter);

@@ -5,3 +5,5 @@ export * from './api-types';
 export * from './chunking';
 export * from './ops';
 export * from './ops-sc';
+
+export * from './marketplace';

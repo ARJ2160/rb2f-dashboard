@@ -353,7 +353,7 @@ export const FLIPKART_REPORT_TYPES: readonly ReportType[] = [
   { id: 'earn_more', label: 'Earn More (returns / net)', folder: 'earn_more', marketplace: 'flipkart', hint: 'Returns, cancellations, net revenue & units per FSN × day' },
   { id: 'campaign', label: 'Campaign', folder: 'campaign', marketplace: 'flipkart', hint: 'Campaign-level ad metrics (summary window)' },
   { id: 'consolidated_fsn', label: 'Consolidated FSN', folder: 'consolidated_fsn', marketplace: 'flipkart', hint: 'Advertised FSN (= ASIN-level) ad metrics' },
-  { id: 'placement', label: 'Placement', folder: 'placement', marketplace: 'flipkart', hint: 'Placement performance' },
+  { id: 'placement', label: 'Placement Performance', folder: 'placement', marketplace: 'flipkart', hint: 'Placement performance' },
   { id: 'search_term', label: 'Search Term', folder: 'search_term', marketplace: 'flipkart', hint: 'Customer search term report' },
   { id: 'keyword', label: 'Keyword', folder: 'keyword', marketplace: 'flipkart', hint: 'Keyword report' },
   { id: 'fsn_mapper', label: 'FSN Mapper', folder: 'fsn_mapper', marketplace: 'flipkart', hint: 'FSN → Category, Title, Selling Price' },
@@ -361,14 +361,14 @@ export const FLIPKART_REPORT_TYPES: readonly ReportType[] = [
 ];
 
 export const MYNTRA_REPORT_TYPES: readonly ReportType[] = [
-  { id: 'total_sales', label: 'Total Sales', folder: 'total_sales', marketplace: 'myntra', hint: 'Style × day × state sales' },
+  { id: 'total_sales', label: 'Total Sales', folder: 'total_sales', marketplace: 'myntra', hint: 'Dated style sales or state totals for the selected period' },
   { id: 'campaign', label: 'Campaign', folder: 'campaign', marketplace: 'myntra', hint: 'Campaign-level ad metrics' },
   { id: 'product', label: 'Product', folder: 'product', marketplace: 'myntra', hint: 'Advertised Style (ASIN-level)' },
   { id: 'placement', label: 'Placement', folder: 'placement', marketplace: 'myntra', hint: 'Placement report' },
-  { id: 'search_term', label: 'Search Term', folder: 'search_term', marketplace: 'myntra', hint: 'Keyword-targeting search term report' },
-  { id: 'targeting', label: 'Targeting', folder: 'targeting', marketplace: 'myntra', hint: 'Product + keyword targeting (merged)' },
+  { id: 'search_term', label: 'Keyword Targeting Search Term', folder: 'search_term', marketplace: 'myntra', hint: 'Keyword-targeting search term report' },
+  { id: 'targeting', label: 'Product Targeting', folder: 'targeting', marketplace: 'myntra', hint: 'Performance by targeted product' },
   { id: 'top_search_terms', label: 'Top Search Terms', folder: 'top_search_terms', marketplace: 'myntra', hint: 'Platform demand / SOV' },
-  { id: 'style_mapper', label: 'Style Mapper', folder: 'style_mapper', marketplace: 'myntra', hint: 'Style → Category, Title, Price' },
+  { id: 'style_mapper', label: 'Style Mapper', folder: 'style_mapper', marketplace: 'myntra', hint: 'Style ID and Category or Article Type. Include Seller SKU Code to match size variants.' },
   { id: 'campaign_mapper', label: 'Campaign Mapper', folder: 'campaign_mapper', marketplace: 'myntra', hint: 'Campaign → Category' },
 ];
 
@@ -378,9 +378,8 @@ export const NYKAA_REPORT_TYPES: readonly ReportType[] = [
   { id: 'ad_report', label: 'Ad Report', folder: 'ad_report', marketplace: 'nykaa', hint: 'Campaign-level ad metrics' },
   { id: 'sku_report', label: 'SKU Report', folder: 'sku_report', marketplace: 'nykaa', hint: 'Advertised SKU (ASIN-level)' },
   { id: 'placement', label: 'Placement', folder: 'placement', marketplace: 'nykaa', hint: 'Placement report' },
-  { id: 'search_term', label: 'Search Term', folder: 'search_term', marketplace: 'nykaa', hint: 'Search terms, if the Ad Report carries them' },
   { id: 'sku_sov', label: 'SKU SOV', folder: 'sku_sov', marketplace: 'nykaa', hint: 'Share of voice per SKU' },
-  { id: 'sku_mapper', label: 'SKU Mapper', folder: 'sku_mapper', marketplace: 'nykaa', hint: 'SKU → Category, Title, Price' },
+  { id: 'sku_mapper', label: 'SKU Mapper', folder: 'sku_mapper', marketplace: 'nykaa', hint: 'Marketplace SKU Code or SKU and Category. SKU Name and Selling Price are optional.' },
   { id: 'campaign_mapper', label: 'Campaign Mapper', folder: 'campaign_mapper', marketplace: 'nykaa', hint: 'Campaign → Category' },
 ];
 
@@ -389,14 +388,14 @@ export const FIRSTCRY_REPORT_TYPES: readonly ReportType[] = [
   { id: 'perf_product', label: 'Performance Product', folder: 'perf_product', marketplace: 'firstcry', hint: 'Advertised SKU (ASIN-level)' },
   { id: 'perf_category', label: 'Performance Category', folder: 'perf_category', marketplace: 'firstcry', hint: 'Category-level ad metrics (pre-rolled)' },
   { id: 'perf_keyword', label: 'Performance Keyword', folder: 'perf_keyword', marketplace: 'firstcry', hint: 'Keyword ad metrics' },
-  { id: 'sku_mapper', label: 'SKU Mapper', folder: 'sku_mapper', marketplace: 'firstcry', hint: 'SKU → Category, Title, Price' },
+  { id: 'sku_mapper', label: 'SKU Mapper', folder: 'sku_mapper', marketplace: 'firstcry', hint: 'Product ID or SKU and Category. Product Title and Selling Price are optional.' },
   { id: 'campaign_mapper', label: 'Campaign Mapper', folder: 'campaign_mapper', marketplace: 'firstcry', hint: 'Campaign → Category' },
 ];
 
 export const MEESHO_REPORT_TYPES: readonly ReportType[] = [
-  { id: 'br', label: 'Business Report', folder: 'br', marketplace: 'meesho', hint: 'SKU × day gross sales (+ state)' },
+  { id: 'br', label: 'Business Report', folder: 'br', marketplace: 'meesho', hint: 'Order Date, SKU, Quantity and supplier price or sales. Includes customer state, brand category and order status when present.' },
   { id: 'orders', label: 'Orders Report', folder: 'orders', marketplace: 'meesho', hint: 'Order status → net (delivered / returned / RTO / cancelled)' },
-  { id: 'sku_mapper', label: 'SKU Mapper', folder: 'sku_mapper', marketplace: 'meesho', hint: 'SKU → Category, Title, Price' },
+  { id: 'sku_mapper', label: 'SKU Mapper', folder: 'sku_mapper', marketplace: 'meesho', hint: 'Supplier SKU ID or SKU and Category. Product Name and Selling Price are optional.' },
 ];
 
 export const ALL_REPORT_TYPES: readonly ReportType[] = [
