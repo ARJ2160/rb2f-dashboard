@@ -26,7 +26,7 @@ import {
 } from '@dash/shared';
 
 import { sortRows } from '../blinkit/reports/keywords.service';
-import { inList, q } from '../blinkit/reports/queries';
+import { inList, q } from '#api/db/queries';
 import { changePct, periodLabel, summaryPeriods } from '../lib/periods';
 import { AD_KEY_SQL, adKeysIn, getImDims, itemsIn, type ImDims } from './dims';
 

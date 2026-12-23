@@ -1,6 +1,6 @@
 import { isIsoDate } from '@dash/shared';
 import { and, eq, inArray, or } from 'drizzle-orm';
-import { fileDateRange, inferDateOrder, str, toISODate } from '../blinkit/ingestion/clean';
+import { fileDateRange, inferDateOrder, str, toISODate } from '#api/ingestion/clean';
 import { db, type Tx } from '../db/client';
 import type { fkAdCampaign, fkAdFsn } from '../flipkart/schema';
 import type { myAdCampaign, myAdProduct } from '../myntra/schema';

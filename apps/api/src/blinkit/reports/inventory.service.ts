@@ -8,7 +8,7 @@ import {
 } from '@dash/shared/blinkit';
 import { bkConfig } from '../config';
 import { getDims } from './dims';
-import { q } from './queries';
+import { q } from '#api/db/queries';
 
 export async function snapshots(profileId: string): Promise<string[]> {
   const r = await q(

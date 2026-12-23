@@ -1,6 +1,6 @@
 import { isIsoDate } from '@dash/shared';
 import { normKey } from '@dash/shared/blinkit';
-import { fileDateRange } from '../blinkit/ingestion/clean';
+import { fileDateRange } from '#api/ingestion/clean';
 
 // Use the same aliases while scoring the header and reading its values.
 const aliases = new Map(

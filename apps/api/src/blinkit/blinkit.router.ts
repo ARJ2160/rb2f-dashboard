@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 
-import { isGcsProfile } from '../gcs/paths';
+import { isGcsProfile } from '#api/ingestion/profiles';
 import { ingestSlots } from '../lib/ingest-slots';
 import { log } from '../lib/logger';
 import { profileIdSchema, rangeQuerySchema } from '../lib/params';

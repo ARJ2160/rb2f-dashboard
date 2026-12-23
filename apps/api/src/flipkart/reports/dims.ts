@@ -1,6 +1,6 @@
 import { normKey } from '@dash/shared/flipkart';
 
-import { q } from '../../blinkit/reports/queries';
+import { q } from '#api/db/queries';
 
 /** Flipkart dimensions: FSN → canonical category (FSN mapper) and campaign →
     category (campaign mapper, with the FSN-mapper category of its advertised

@@ -1,7 +1,5 @@
 import { blank, type Sums } from '@dash/shared/blinkit';
 
-import { sqlClient } from '../../db/client';
-
 /* SQL helpers for the Blinkit reports. Plain parameterised SQL ($1, $2 …)
    through the shared postgres.js client; ads sums always come back in the same
    column order so one mapper turns a row into the shared Sums shape. */
@@ -25,15 +23,4 @@ export function salesRow(r: Raw): Sums {
   a.units = Number(r.units ?? 0);
   a.orders = Number(r.orders ?? 0);
   return a;
-}
-
-/** `and <col> = any($n::text[])` — or nothing when ids is null (no filter). */
-export const inList = (col: string, idx: number, ids: string[] | null) =>
-  ids ? ` and ${col} = any($${idx}::text[])` : '';
-
-/** Run parameterised SQL; numeric / bigint come back as strings, so callers wrap with Number(). */
-export async function q<T = Raw>(text: string, params: unknown[]): Promise<T[]> {
-  // postgres.js serialises JS arrays for the ::text[] casts used by inList.
-  const rows = await sqlClient.unsafe(text, params as never[]);
-  return rows as unknown as T[];
 }

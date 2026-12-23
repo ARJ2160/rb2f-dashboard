@@ -4,7 +4,7 @@ import {
   type NkDurResponse, type NkGroupsResponse, type NkMetaResponse, type NkPlacementsResponse,
   type NkSearchTermsResponse, type NkSovResponse,
 } from '@dash/shared/nykaa';
-import { q } from '../blinkit/reports/queries';
+import { q } from '#api/db/queries';
 import { canonCat, getNkDims } from './reports/dims';
 
 export interface RangeArgs { profileId: string; from: string; to: string; category?: string | undefined }

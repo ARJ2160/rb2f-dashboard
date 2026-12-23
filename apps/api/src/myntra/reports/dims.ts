@@ -1,7 +1,7 @@
 import { dimensionLoader } from '../../marketplace/dimensions';
 import { normKey } from '@dash/shared/myntra';
 
-import { q } from '../../blinkit/reports/queries';
+import { q } from '#api/db/queries';
 import { resolvedStyleSales } from './sales-source';
 
 export const canonCat = (s: string): string => s.trim().toUpperCase() || 'UNMAPPED';

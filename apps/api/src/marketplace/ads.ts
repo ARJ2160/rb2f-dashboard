@@ -8,7 +8,7 @@ import {
   type RetailMarket,
   type RetailPeriod,
 } from '@dash/shared';
-import { q } from '../blinkit/reports/queries';
+import { q } from '#api/db/queries';
 import { adSums, selectWindows, type Scope } from './performance';
 
 const prefixes = { flipkart: 'fk', myntra: 'my', firstcry: 'fc', nykaa: 'nk' };

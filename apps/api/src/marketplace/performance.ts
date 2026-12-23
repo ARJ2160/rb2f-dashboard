@@ -7,7 +7,7 @@ import {
   type RetailPerformance,
   type RetailPeriod,
 } from '@dash/shared';
-import { q } from '../blinkit/reports/queries';
+import { q } from '#api/db/queries';
 import { getFkDims } from '../flipkart/reports/dims';
 import { getMyDims } from '../myntra/reports/dims';
 import { resolvedStyleSales } from '../myntra/reports/sales-source';

@@ -5,7 +5,7 @@ import {
   makeSkuNormaliser,
   type CampaignGeo,
 } from '@dash/shared/blinkit';
-import { q } from './queries';
+import { q } from '#api/db/queries';
 import { bkConfig } from '../config';
 
 export interface ItemDim {

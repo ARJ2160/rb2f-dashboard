@@ -9,7 +9,8 @@ import {
   type Sums,
 } from '@dash/shared/blinkit';
 import { getDims } from './dims';
-import { ADS_SUMS, adsRow, q, inList } from './queries';
+import { q, inList } from '#api/db/queries';
+import { ADS_SUMS, adsRow } from './queries';
 import type { RangeArgs } from './summary.service';
 
 export interface KwArgs extends RangeArgs {

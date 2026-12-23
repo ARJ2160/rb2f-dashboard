@@ -14,7 +14,7 @@ import {
   type FkSearchTermsResponse,
 } from '@dash/shared/flipkart';
 
-import { q } from '../blinkit/reports/queries';
+import { q } from '#api/db/queries';
 import { canonCat, getFkDims } from './reports/dims';
 
 /* Flipkart reports. Gross sales/units + combined traffic impr/clicks come from

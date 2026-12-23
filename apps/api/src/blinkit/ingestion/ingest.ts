@@ -1,6 +1,6 @@
 import { BK_REPORT_LABEL, normKey, type BkReportType } from '@dash/shared/blinkit';
 
-import { toUtf8Csv } from '../../gcs/warehouse';
+import { toUtf8Csv } from '#api/ingestion/csv-encoding';
 import { invalidateDims } from '../reports/dims';
 import { detectReport } from './detect-report';
 import { parseAds, type AdType } from './parsers/ads';

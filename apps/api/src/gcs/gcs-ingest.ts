@@ -11,14 +11,15 @@
  */
 
 import { env } from '../config/env';
-import { detectReport } from '../blinkit/ingestion/detect-report';
-import { readBlinkitWorkbook } from '../blinkit/ingestion/sheet-reader';
+import { resolveBlinkitAdReportType } from '#api/blinkit/ingestion/ad-report-type';
+import { buildFilename } from '#api/ingestion/filename';
 import { GcsClient, GcsError, READ_WRITE_SCOPE } from './gcs-client';
-import { toUtf8Csv } from './warehouse';
 import { marketplaceFolder, type Marketplace } from './paths';
 
 import { findReportType, type ReportType } from '@dash/shared/report-catalog';
 export * from '@dash/shared/report-catalog';
+
+export { buildFilename, resolveBlinkitAdReportType };
 
 // ── Content-type helper ───────────────────────────────────────────────────────
 
@@ -30,73 +31,11 @@ export function mimeForFilename(filename: string): string {
   return 'application/octet-stream';
 }
 
-// ── Filename normalisation ────────────────────────────────────────────────────
-
-/**
- * Build the canonical GCS filename:
- *   <brand>_<reportTypeId>_<YYYYMMDD>_<YYYYMMDD><suffix>.<ext>
- *
- * `suffix` is used when multiple files share the same date range (e.g. "_2").
- */
-export function buildFilename(
-  brand: string,
-  reportTypeId: string,
-  startDate: string,
-  endDate: string,
-  originalName: string,
-  suffix = ''
-): string {
-  const start = startDate.replace(/-/g, ''); // "2026-06-01" → "20260601"
-  const end = endDate.replace(/-/g, '');
-  const ext = originalName.includes('.') ? '.' + originalName.split('.').pop()!.toLowerCase() : '.csv';
-  return `${brand}_${reportTypeId}_${start}_${end}${suffix}${ext}`;
-}
-
 /** YYYY-MM-DD validation — rejects obviously invalid dates. */
 export function isValidDate(s: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
   const d = new Date(s);
   return !isNaN(d.getTime());
-}
-
-// ── Blinkit ad sub-type routing ───────────────────────────────────────────────
-
-/** Blinkit detectReport() result → the report-type id with the native `ads_sales/<sub>/` folder. */
-const BK_AD_REPORT_FOR: Record<string, string> = {
-  bk_ads_product_listing: 'product_listing',
-  bk_ads_product_reco: 'product_recommendation',
-  bk_ads_banner_listing: 'banner_listing',
-};
-
-/**
- * A generic Blinkit "ads" upload → the specific ad report type, so the file is
- * stored under its native folder `<brand>/blinkit/ads_sales/<sub>/` (and named
- * `<brand>_<sub>_…`), matching how the warehouse is organised. Decided by a
- * report-type token in the original file name first, then by the ad sheet(s)
- * detected from the columns. Returns null when the file is not a single ad
- * subtype (e.g. a combined workbook holding PL + PR + BL), so the caller keeps
- * the generic `ads` type and the sync still classifies each sheet by its columns.
- */
-export function resolveBlinkitAdReportType(originalName: string, buffer: Buffer): string | null {
-  const n = originalName.toLowerCase();
-  if (n.includes('product_recommendation') || n.includes('product recommendation'))
-    return 'product_recommendation';
-  if (n.includes('banner_listing') || n.includes('banner listing') || n.includes('banner'))
-    return 'banner_listing';
-  if (n.includes('product_listing') || n.includes('product listing')) return 'product_listing';
-
-  try {
-    const { sheets } = readBlinkitWorkbook(toUtf8Csv(buffer), originalName);
-    const found = new Set<string>();
-    for (const s of sheets) {
-      const id = BK_AD_REPORT_FOR[detectReport(s)];
-      if (id) found.add(id);
-    }
-    if (found.size === 1) return [...found][0]!;
-  } catch {
-    /* unreadable here — let the sync detect it by columns after upload */
-  }
-  return null;
 }
 
 // ── Upload service ────────────────────────────────────────────────────────────

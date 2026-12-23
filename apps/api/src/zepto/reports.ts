@@ -20,7 +20,7 @@ import {
 } from '@dash/shared/zepto';
 
 import { sortRows } from '../blinkit/reports/keywords.service';
-import { inList, q } from '../blinkit/reports/queries';
+import { inList, q } from '#api/db/queries';
 import { pickAdWindows, type WeightedWindow } from './ad-windows';
 import { canonCat, getZpDims } from './reports/dims';
 

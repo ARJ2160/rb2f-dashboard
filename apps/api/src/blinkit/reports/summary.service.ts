@@ -20,7 +20,8 @@ import {
 
 import { changePct, periodLabel, summaryPeriods } from '../../lib/periods';
 import { campaignsIn, getDims, itemsIn } from './dims';
-import { ADS_SUMS, adsRow, inList, q, salesRow } from './queries';
+import { inList, q } from '#api/db/queries';
+import { ADS_SUMS, adsRow, salesRow } from './queries';
 
 export interface RangeArgs {
   profileId: string;

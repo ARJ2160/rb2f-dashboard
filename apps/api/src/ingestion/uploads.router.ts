@@ -3,7 +3,7 @@ import { desc, eq } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';
 
-import { isGcsProfile } from '../gcs/paths';
+import { isGcsProfile } from '#api/ingestion/profiles';
 import { db } from '../db/client';
 import { uploads } from '../db/schema';
 import { ingestSlots } from '../lib/ingest-slots';

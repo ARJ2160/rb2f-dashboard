@@ -1,4 +1,4 @@
-import { str } from '../blinkit/ingestion/clean';
+import { str } from '#api/ingestion/clean';
 import type { Sheet } from './sheet-reader';
 import type { zpSkuNameMap } from './schema';
 

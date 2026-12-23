@@ -1,7 +1,7 @@
 import type { BkMetaResponse } from '@dash/shared/blinkit';
 import { getDims } from './dims';
 import { snapshots } from './inventory.service';
-import { q } from './queries';
+import { q } from '#api/db/queries';
 
 export async function meta(profileId: string): Promise<BkMetaResponse> {
   const d = await getDims(profileId);
