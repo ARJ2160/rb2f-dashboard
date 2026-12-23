@@ -2,6 +2,7 @@ import { MY_REPORT_LABEL, type MyReportType, type MyTargetType } from '@dash/sha
 import { and, eq, inArray } from 'drizzle-orm';
 
 import { inferDateOrder, num, str, toISODate } from '../blinkit/ingestion/clean';
+import { byAdDate, storeDsrAds } from '../marketplace/dated-ads';
 import { accumulateAd, exportPeriod } from '../marketplace/imports';
 import { parseStyleMapper, parseCampaignMapper, styleSkuAliases } from '../marketplace/mappers';
 import { hasMapperColumns, unknownReport } from '../marketplace/sheet-reader';
@@ -14,8 +15,8 @@ import {
   myCampaignMap, myDailyStyleSales, mySalesSummary, myStyleMap, myStyleSkuMap, myTopSearchTerms,
 } from './schema';
 
-/* Myntra ingestion. Total Sales is dated (replace-by-date); ad reports are
-   dateless → export window (replace-by-period). Product Targeting + Keyword
+/* Myntra ingestion. Dated sales, campaign and product ads replace by day.
+   Undated reports replace by export window. Product Targeting + Keyword
    Targeting merge into my_ad_targeting. TODO: confirm column signatures. */
 
 export interface MyIngestOpts { from?: string; to?: string }
@@ -133,18 +134,18 @@ const adCols = (s: Sheet) => ({ impr: colOf(s, 'impressions'), clicks: colOf(s, 
 const adMetrics = (r: unknown[], c: ReturnType<typeof adCols>) => ({ impressions: num(cell(r, c.impr)), clicks: num(cell(r, c.clicks)), spend: num(cell(r, c.spend)), adSales: num(cell(r, c.asales)), adUnits: num(cell(r, c.aunits)) });
 const campCols = (s: Sheet) => ({ cid: colOf(s, 'campaign id'), name: colOf(s, 'campaign', 'campaign name') });
 
-export function parseCampaign(s: Sheet, profileId: string, from: string, to: string) {
+export const parseCampaign = byAdDate(function (s: Sheet, profileId: string, from: string, to: string) {
   const a = adCols(s); const c = { ...campCols(s), status: colOf(s, 'status') };
   const by = new Map<string, typeof myAdCampaign.$inferInsert>(); let bad = 0;
   for (const r of s.rows) { const campaignName = str(cell(r, c.name)); const campaignId = str(cell(r, c.cid)) || str(cell(r, c.name)); if (!campaignName) { bad++; continue; } accumulateAd(by, JSON.stringify([campaignId, campaignName]), { profileId, periodFrom: from, periodTo: to, campaignId, campaignName, status: str(cell(r, c.status)), ...adMetrics(r, a) }); }
   return { records: [...by.values()], warnings: bad ? [`${bad} campaign row(s) skipped.`] : [] };
-}
-export function parseProduct(s: Sheet, profileId: string, from: string, to: string) {
+});
+export const parseProduct = byAdDate(function (s: Sheet, profileId: string, from: string, to: string) {
   const a = adCols(s); const c = { ...campCols(s), style: colOf(s, 'style id', 'style'), title: colOf(s, 'title', 'product') };
   const by = new Map<string, typeof myAdProduct.$inferInsert>(); let bad = 0;
   for (const r of s.rows) { const styleId = str(cell(r, c.style)); const campaignId = str(cell(r, c.cid)) || str(cell(r, c.name)); if (!styleId) { bad++; continue; } accumulateAd(by, JSON.stringify([campaignId, styleId]), { profileId, periodFrom: from, periodTo: to, campaignId, campaignName: str(cell(r, c.name)), styleId, title: str(cell(r, c.title)), ...adMetrics(r, a) }); }
   return { records: [...by.values()], warnings: bad ? [`${bad} product row(s) skipped.`] : [] };
-}
+});
 export function parsePlacement(s: Sheet, profileId: string, from: string, to: string) {
   const a = adCols(s); const c = { ...campCols(s), placement: colOf(s, 'placement') };
   const by = new Map<string, typeof myAdPlacement.$inferInsert>(); let bad = 0;
@@ -187,7 +188,7 @@ async function storeSales(profileId: string, dates: string[], rows: SalesRow[]) 
   await db.transaction(async (tx: Tx) => { await tx.delete(myDailyStyleSales).where(and(eq(myDailyStyleSales.profileId, profileId), inArray(myDailyStyleSales.date, dates))); await chunked(rows, 1000, (p) => tx.insert(myDailyStyleSales).values(p)); });
   return rows.length;
 }
-type PeriodTable = typeof myAdCampaign | typeof myAdProduct | typeof myAdPlacement | typeof myAdSearchTerm | typeof myAdTargeting | typeof myTopSearchTerms;
+type PeriodTable = typeof myAdPlacement | typeof myAdSearchTerm | typeof myAdTargeting | typeof myTopSearchTerms;
 async function storePeriod<T>(table: PeriodTable, profileId: string, from: string, to: string, rows: T[]) {
   await db.transaction(async (tx: Tx) => {
     await tx.delete(table).where(and(eq(table.profileId, profileId), eq(table.periodFrom, from), eq(table.periodTo, to)));
@@ -240,12 +241,16 @@ export async function ingestMyntraFile(profileId: string, filename: string, raw:
       } else if (type === 'my_campaign_mapper') {
         const p = parseCampaignMapper(s, profileId); const stored = p.records.length ? await replaceCampaignMap(profileId, p.records) : 0;
         results.push({ ...base, status: stored ? 'stored' : 'skipped', rowsStored: stored, ...(p.warnings.length ? { warnings: p.warnings } : {}) });
+      } else if (type === 'my_ad_campaign' || type === 'my_ad_product') {
+        const saved = type === 'my_ad_campaign'
+          ? await storeDsrAds(myAdCampaign, s, profileId, opts, parseCampaign, (tx, rows) => tx.insert(myAdCampaign).values(rows))
+          : await storeDsrAds(myAdProduct, s, profileId, opts, parseProduct, (tx, rows) => tx.insert(myAdProduct).values(rows));
+        results.push({ ...base, ...saved, status: saved.rowsStored ? 'stored' : 'skipped' });
       } else {
         const [from, to] = exportPeriod(filename, opts);
-        let stored = 0; let warnings: string[] = [];
-        if (type === 'my_ad_campaign') { const p = parseCampaign(s, profileId, from, to); warnings = p.warnings; stored = p.records.length ? await storePeriod(myAdCampaign, profileId, from, to, p.records) : 0; }
-        else if (type === 'my_ad_product') { const p = parseProduct(s, profileId, from, to); warnings = p.warnings; stored = p.records.length ? await storePeriod(myAdProduct, profileId, from, to, p.records) : 0; }
-        else if (type === 'my_ad_placement') { const p = parsePlacement(s, profileId, from, to); warnings = p.warnings; stored = p.records.length ? await storePeriod(myAdPlacement, profileId, from, to, p.records) : 0; }
+        let stored = 0;
+        let warnings: string[] = [];
+        if (type === 'my_ad_placement') { const p = parsePlacement(s, profileId, from, to); warnings = p.warnings; stored = p.records.length ? await storePeriod(myAdPlacement, profileId, from, to, p.records) : 0; }
         else if (type === 'my_ad_search_term') { const p = parseSearchTerm(s, profileId, from, to); warnings = p.warnings; stored = p.records.length ? await storePeriod(myAdSearchTerm, profileId, from, to, p.records) : 0; }
         else if (type === 'my_ad_targeting') { const p = parseTargeting(s, profileId, from, to); warnings = p.warnings; stored = p.records.length ? await storePeriod(myAdTargeting, profileId, from, to, p.records) : 0; }
         else { const p = parseTopSearchTerms(s, profileId, from, to); warnings = p.warnings; stored = p.records.length ? await storePeriod(myTopSearchTerms, profileId, from, to, p.records) : 0; }

@@ -113,7 +113,7 @@ export async function meta(profileId: string): Promise<FkMetaResponse> {
   ]);
   const notes: string[] = [];
   if (periods.length)
-    notes.push('Ad reports have no per-row date; they are stored against the export window and shown when that window falls inside the selected range.');
+    notes.push('Dated ad rows use their reporting day. Undated totals require the full export window to be selected.');
   return {
     profileId,
     sales: { from: salesAgg?.f ?? null, to: salesAgg?.t ?? null, rows: n(salesAgg?.c) },

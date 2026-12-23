@@ -124,13 +124,32 @@ export async function coverage(market: RetailMarket, profileId: string): Promise
 
 // A full-month export and a weekly export can describe the same sales. Never
 // sum overlapping windows or prorate a summary across dates. Prefer the widest.
-export function selectWindows<T extends RetailPeriod>(rows: T[], notes: string[], source: string): T[] {
+export function selectWindows<T extends RetailPeriod>(
+  rows: T[],
+  notes: string[],
+  source: string,
+  preferCompleteDays = false
+): T[] {
   const windows = new Map<string, T[]>();
   for (const row of rows) {
     const id = row.from + row.to;
     const list = windows.get(id) ?? [];
     list.push(row);
     windows.set(id, list);
+  }
+  // A multi-day product summary must not suppress a complete daily campaign
+  // series. Keep the original summary if any day is missing.
+  if (preferCompleteDays) {
+    const days = [...windows.values()].map((group) => group[0]!).filter((p) => p.from === p.to);
+    for (const [id, group] of windows) {
+      const p = group[0]!;
+      if (
+        p.from !== p.to &&
+        days.filter((d) => d.from >= p.from && d.from <= p.to).length === daysInRange(p.from, p.to)
+      ) {
+        windows.delete(id);
+      }
+    }
   }
   const sorted = [...windows.values()].sort(
     ([a], [b]) => daysInRange(b!.from, b!.to) - daysInRange(a!.from, a!.to) || a!.from.localeCompare(b!.from)
@@ -243,7 +262,8 @@ async function adFacts(market: RetailMarket, params: string[], notes: string[]) 
   return selectWindows(
     rows.filter((r) => r.source === preferred || !hasPreferred.has(r.from + r.to)),
     notes,
-    'ad'
+    'ad',
+    market === 'flipkart' || market === 'myntra'
   );
 }
 
@@ -277,7 +297,7 @@ export async function performance(market: RetailMarket, a: Scope): Promise<Retai
       'State summaries contribute to period totals only. Upload dated style sales for daily and product detail.'
     );
   if ([...adPeriods.values()].some((p) => p.from !== p.to))
-    notes.push('Totals include complete ad exports. Only single-day exports appear on daily rows.');
+    notes.push('Totals include undated ad summaries. Daily rows show only ads with a reporting date.');
   if (market === 'nykaa')
     notes.push('Seller Portal sales take priority over Fashion MIS for the same SKU and day.');
   if (market === 'meesho')

@@ -2,6 +2,7 @@ import { FK_REPORT_LABEL, type FkReportType } from '@dash/shared/flipkart';
 import { and, eq, inArray } from 'drizzle-orm';
 
 import { inferDateOrder, num, str, toISODate } from '../blinkit/ingestion/clean';
+import { byAdDate, storeDsrAds } from '../marketplace/dated-ads';
 import { accumulateAd, exportPeriod } from '../marketplace/imports';
 import { db, type Tx } from '../db/client';
 import { toUtf8Csv } from '../gcs/warehouse';
@@ -20,9 +21,8 @@ import {
 } from './schema';
 
 /* Flipkart ingestion: one file → each sheet detected by its COLUMNS → parsed →
-   stored. Traffic / Earn More are dated (replace-by-date); the five ad reports
-   carry no date, so they are stored against the export window
-   (replace-by-period). Used by the GCS sync (`<brand>/flipkart/…`).
+   stored. Traffic, Earn More and dated campaign / FSN ads replace by day.
+   Undated reports replace by export window.
 
    TODO: confirm the remaining Earn More and ad aliases against real exports. */
 
@@ -66,7 +66,9 @@ export function detectFlipkart(s: Sheet): FkReportType {
   const campaign = has(s, 'campaign', 'campaign name');
 
   // sales-side (per-row date)
-  if (product && has(s, 'returns', 'return units', 'cancellations', 'cancelled units', 'net revenue', 'net units'))
+  if ((product || has(s, 'product id')) &&
+      has(s, 'returns', 'return units', 'cancellations', 'cancelled units', 'cancellation units',
+        'net revenue', 'net units', 'final sale amount', 'final sale units'))
     return 'fk_earn_more';
   const trafficKey = product && has(s, ...FK_HEADERS.trafficDate);
   const views = has(s, ...FK_HEADERS.trafficViews);
@@ -137,13 +139,13 @@ export function parseTraffic(s: Sheet, profileId: string) {
 
 export function parseEarnMore(s: Sheet, profileId: string) {
   const c = {
-    date: colOf(s, 'date', 'order date'),
-    fsn: colOf(s, ...FK_HEADERS.fsn),
+    date: colOf(s, 'order date', 'date'),
+    fsn: colOf(s, ...FK_HEADERS.fsn, 'product id'),
     listing: colOf(s, 'listing id'),
     ret: colOf(s, 'returns', 'return units'),
-    canc: colOf(s, 'cancellations', 'cancelled units'),
-    netRev: colOf(s, 'net revenue'),
-    netUnits: colOf(s, 'net units'),
+    canc: colOf(s, 'cancellations', 'cancelled units', 'cancellation units'),
+    netRev: colOf(s, 'net revenue', 'final sale amount'),
+    netUnits: colOf(s, 'net units', 'final sale units'),
   };
   const order = inferDateOrder(s.rows.map((r) => cell(r, c.date)), s.fileName);
   const by = new Map<string, ReturnsRow>();
@@ -179,7 +181,7 @@ const adCols = (s: Sheet) => ({
   clicks: colOf(s, 'clicks'),
   spend: colOf(s, 'spend', 'ad spend'),
   asales: colOf(s, 'ad sales', 'revenue', 'gmv', 'sales'),
-  aunits: colOf(s, 'ad units', 'units', 'quantity'),
+  aunits: colOf(s, 'ad units', 'total units sold', 'units', 'quantity'),
 });
 const adMetrics = (r: unknown[], c: ReturnType<typeof adCols>) => ({
   impressions: num(cell(r, c.impr)),
@@ -202,7 +204,7 @@ const campCols = (s: Sheet) => ({
   status: colOf(s, 'status'),
 });
 
-export function parseCampaign(s: Sheet, profileId: string, from: string, to: string) {
+export const parseCampaign = byAdDate(function (s: Sheet, profileId: string, from: string, to: string) {
   const a = adCols(s);
   const c = campCols(s);
   const by = new Map<string, CampRow>();
@@ -226,9 +228,9 @@ export function parseCampaign(s: Sheet, profileId: string, from: string, to: str
     });
   }
   return { records: [...by.values()], warnings: bad ? [`${bad} campaign row(s) without a name skipped.`] : [] };
-}
+});
 
-export function parseAdFsn(s: Sheet, profileId: string, from: string, to: string) {
+export const parseAdFsn = byAdDate(function (s: Sheet, profileId: string, from: string, to: string) {
   const a = adCols(s);
   const c = {
     cid: colOf(s, 'campaign id'),
@@ -258,7 +260,7 @@ export function parseAdFsn(s: Sheet, profileId: string, from: string, to: string
     });
   }
   return { records: [...by.values()], warnings: bad ? [`${bad} consolidated-FSN row(s) without an FSN skipped.`] : [] };
-}
+});
 
 export function parsePlacement(s: Sheet, profileId: string, from: string, to: string) {
   const a = adCols(s);
@@ -392,7 +394,7 @@ async function storeReturns(profileId: string, dates: string[], rows: ReturnsRow
   return rows.length;
 }
 
-type PeriodTable = typeof fkAdCampaign | typeof fkAdFsn | typeof fkAdPlacement | typeof fkAdSearchTerm | typeof fkAdKeyword;
+type PeriodTable = typeof fkAdPlacement | typeof fkAdSearchTerm | typeof fkAdKeyword;
 async function storePeriod<T extends { profileId: unknown }>(table: PeriodTable, profileId: string, from: string, to: string, rows: T[]) {
   await db.transaction(async (tx: Tx) => {
     await tx.delete(table).where(and(eq(table.profileId, profileId), eq(table.periodFrom, from), eq(table.periodTo, to)));
@@ -450,20 +452,16 @@ export async function ingestFlipkartFile(
         const p = parseCampaignMapper(s, profileId);
         const stored = p.records.length ? await replaceAll(fkCampaignMap, profileId, p.records) : 0;
         results.push({ ...base, status: stored ? 'stored' : 'skipped', rowsStored: stored, ...(p.warnings.length ? { warnings: p.warnings } : {}) });
+      } else if (type === 'fk_ad_campaign' || type === 'fk_ad_fsn') {
+        const saved = type === 'fk_ad_campaign'
+          ? await storeDsrAds(fkAdCampaign, s, profileId, opts, parseCampaign, (tx, rows) => tx.insert(fkAdCampaign).values(rows))
+          : await storeDsrAds(fkAdFsn, s, profileId, opts, parseAdFsn, (tx, rows) => tx.insert(fkAdFsn).values(rows));
+        results.push({ ...base, ...saved, status: saved.rowsStored ? 'stored' : 'skipped' });
       } else {
-        // ad reports — dateless → export window
         const [from, to] = exportPeriod(filename, opts);
         let stored = 0;
         let warnings: string[] = [];
-        if (type === 'fk_ad_campaign') {
-          const p = parseCampaign(s, profileId, from, to);
-          warnings = p.warnings;
-          stored = p.records.length ? await storePeriod(fkAdCampaign, profileId, from, to, p.records) : 0;
-        } else if (type === 'fk_ad_fsn') {
-          const p = parseAdFsn(s, profileId, from, to);
-          warnings = p.warnings;
-          stored = p.records.length ? await storePeriod(fkAdFsn, profileId, from, to, p.records) : 0;
-        } else if (type === 'fk_ad_placement') {
+        if (type === 'fk_ad_placement') {
           const p = parsePlacement(s, profileId, from, to);
           warnings = p.warnings;
           stored = p.records.length ? await storePeriod(fkAdPlacement, profileId, from, to, p.records) : 0;

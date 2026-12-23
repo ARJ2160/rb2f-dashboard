@@ -6,8 +6,8 @@ import { date, doublePrecision, index, pgTable, primaryKey, text } from 'drizzle
  *
  * Sales-side reports are dated (replace-by-date): Traffic (FSN × day, gross
  * rev/units + combined ads+organic impr/clicks) and Earn More (FSN × day,
- * returns / cancellations / net). The five ad reports carry no date, so they are
- * stored against the export window (`period_from`…`period_to`),
+ * returns / cancellations / net). Dated ads use one-day windows. Undated
+ * exports use their full range (`period_from`…`period_to`),
  * replace-by-period. Re-exported from db/schema.ts so drizzle-kit sees them.
  */
 
@@ -57,7 +57,7 @@ const adMetrics = {
   adUnits: doublePrecision('ad_units').notNull().default(0),
 };
 
-/** Campaign report: 1 row per campaign, no date → keyed by export window. */
+/** Campaign report: one row per campaign and reporting day or export window. */
 export const fkAdCampaign = pgTable(
   'fk_ad_campaign',
   {
@@ -79,7 +79,7 @@ export const fkAdCampaign = pgTable(
   ]
 );
 
-/** Consolidated FSN (= Advertised Product): 1 row per campaign × FSN, no date. */
+/** Consolidated FSN (= Advertised Product): 1 row per campaign × FSN and reporting period. */
 export const fkAdFsn = pgTable(
   'fk_ad_fsn',
   {

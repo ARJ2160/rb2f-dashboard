@@ -33,7 +33,7 @@ export async function meta(profileId: string): Promise<MyMetaResponse> {
     q<{ name: string; spend: string }>(`select campaign_name name, sum(spend) spend from my_ad_campaign c where profile_id=$1 and not exists (select 1 from my_campaign_map m where m.profile_id=c.profile_id and m.campaign_name=c.campaign_name) group by 1 order by 2 desc`, [profileId]),
   ]);
   const notes: string[] = [];
-  if (periods.length) notes.push('Ad reports have no per-row date; stored against the export window and shown when it falls inside the range.');
+  if (periods.length) notes.push('Dated ad rows use their reporting day. Undated totals require the full export window to be selected.');
   return {
     profileId,
     sales: { from: salesAgg?.f ?? null, to: salesAgg?.t ?? null, rows: n(salesAgg?.c) },

@@ -1,3 +1,4 @@
+import { normKey } from '@dash/shared/blinkit';
 import { reportHeader } from '../marketplace/imports';
 import * as XLSX from 'xlsx';
 
@@ -13,6 +14,10 @@ export interface Sheet {
   headers: string[];
   rows: unknown[][];
 }
+
+// In Earn More, Product Id is the FSN. Keep it distinct from the seller SKU.
+const flipkartHeader = (value: unknown) =>
+  normKey(value) === 'product id' ? 'product id' : reportHeader(value);
 
 // Use the same normalised aliases for header scoring, detection and parsing.
 export const FK_HEADERS = {
@@ -33,6 +38,10 @@ const TOKENS = new Set(['order date', 'sales', 'term',
   'revenue',
   'gmv',
   // earn more
+  'product id',
+  'cancellation units',
+  'final sale units',
+  'final sale amount',
   'returns',
   'return units',
   'cancellations',
@@ -75,7 +84,7 @@ export function readFlipkartWorkbook(buf: Buffer, fileName: string): Sheet[] {
     let h = -1,
       best = 0;
     for (let i = 0; i < Math.min(grid.length, 25); i++) {
-      const score = (grid[i] ?? []).filter((c) => c != null && TOKENS.has(reportHeader(c))).length;
+      const score = (grid[i] ?? []).filter((c) => c != null && TOKENS.has(flipkartHeader(c))).length;
       if (score > best) {
         best = score;
         h = i;
@@ -88,7 +97,7 @@ export function readFlipkartWorkbook(buf: Buffer, fileName: string): Sheet[] {
     out.push({
       fileName,
       sheetName: name,
-      headers: (grid[h] ?? []).map((c) => reportHeader(c)),
+      headers: (grid[h] ?? []).map(flipkartHeader),
       rows: grid.slice(h + 1).filter((r) => r.some((c) => c != null && c !== '')),
     });
   }
