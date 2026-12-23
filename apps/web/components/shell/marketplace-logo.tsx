@@ -7,16 +7,7 @@ import { useEffect, useRef, useState } from 'react';
    apps/web/public/logos/amazon.svg, blinkit.svg, swiggy_instamart.svg and zepto.svg (.png also works) and they are
    picked up automatically. Until then a neutral built-in mark is shown. */
 
-export type LogoMarketplace =
-  | 'amazon'
-  | 'blinkit'
-  | 'swiggy_instamart'
-  | 'zepto'
-  | 'flipkart'
-  | 'myntra'
-  | 'nykaa'
-  | 'firstcry'
-  | 'meesho';
+export type LogoMarketplace = import('@dash/shared').Marketplace;
 
 const SOURCES = (id: LogoMarketplace) => [`/logos/${id}.svg`, `/logos/${id}.png`];
 

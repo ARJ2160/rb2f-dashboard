@@ -8,6 +8,7 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./report-catalog": "./src/report-catalog.ts",
     "./blinkit": "./src/blinkit/index.ts",
     "./zepto": "./src/zepto/index.ts",
     "./flipkart": "./src/flipkart/index.ts",

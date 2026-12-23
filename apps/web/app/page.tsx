@@ -20,20 +20,7 @@ import { Select } from '@/components/views/shared';
 import { getGcsBrands, getGcsFiles, startGcsSync, type Marketplace } from '@/lib/api';
 import { fmtDateLong } from '@/lib/format';
 
-const BRAND_KEY = 'dash.gcsBrand';
-const MARKETPLACE_KEY = 'dash.gcsMarketplace';
-
-const MARKETPLACES: Array<{ id: Marketplace; label: string }> = [
-  { id: 'amazon', label: 'Amazon' },
-  { id: 'blinkit', label: 'Blinkit' },
-  { id: 'swiggy_instamart', label: 'Swiggy Instamart' },
-  { id: 'zepto', label: 'Zepto' },
-  { id: 'flipkart', label: 'Flipkart' },
-  { id: 'myntra', label: 'Myntra' },
-  { id: 'nykaa', label: 'Nykaa' },
-  { id: 'firstcry', label: 'FirstCry' },
-  { id: 'meesho', label: 'Meesho' },
-];
+import { BRAND_KEY, MARKETPLACE_KEY, MARKETPLACES } from '@/config/marketplaces';
 
 const STATUS_STYLE: Record<string, string> = {
   stored: 'badge-success',
@@ -113,18 +100,7 @@ export default function GcsPage() {
     } catch {
       /* storage unavailable */
     }
-    const known: Marketplace[] = [
-      'amazon',
-      'blinkit',
-      'swiggy_instamart',
-      'zepto',
-      'flipkart',
-      'myntra',
-      'nykaa',
-      'firstcry',
-      'meesho',
-    ];
-    setMarketplaceState((known.includes(saved as Marketplace) ? saved : 'amazon') as Marketplace);
+    setMarketplaceState(MARKETPLACES.find((m) => m.id === saved)?.id ?? 'amazon');
   }, []);
 
   const selectedMarket = useRef(marketplace);

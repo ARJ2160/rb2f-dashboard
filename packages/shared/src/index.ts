@@ -7,3 +7,4 @@ export * from './ops';
 export * from './ops-sc';
 
 export * from './marketplace';
+export * from './marketplaces';

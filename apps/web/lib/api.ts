@@ -260,17 +260,8 @@ export async function getHarvest(profileId: string, f: Filters): Promise<Harvest
 
 // ── GCS warehouse (read-only) ──
 
-/** Marketplace folder synced from GCS: `<brand>/amazon/` (default) or `<brand>/blinkit/`. */
-export type Marketplace =
-  | 'amazon'
-  | 'blinkit'
-  | 'swiggy_instamart'
-  | 'zepto'
-  | 'flipkart'
-  | 'myntra'
-  | 'nykaa'
-  | 'firstcry'
-  | 'meesho';
+import type { Marketplace } from '@dash/shared';
+export type { Marketplace } from '@dash/shared';
 
 export async function getGcsBrands(
   refresh = false,
@@ -322,13 +313,8 @@ export async function getGcsFiles(
 
 // ── GCS ingest (upload → warehouse) ───────────────────────────────────────────
 
-export interface ReportType {
-  id: string;
-  label: string;
-  folder: string;
-  marketplace: Marketplace;
-  hint?: string;
-}
+import type { ReportType } from '@dash/shared/report-catalog';
+export type { ReportType } from '@dash/shared/report-catalog';
 
 export interface IngestFileResult {
   filename: string;

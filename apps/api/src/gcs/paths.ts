@@ -8,7 +8,8 @@
  * never mixes with manually uploaded profiles.
  */
 
-import { env } from '../config/env';
+import type { Marketplace } from '@dash/shared';
+import { env } from '#api/config/env';
 
 export const GCS_PROFILE_PREFIX = 'gcs_';
 
@@ -101,28 +102,7 @@ export function syncOrder<T extends ObjectMeta>(objects: T[], prefix: string): T
 
 // ── Marketplaces ──────────────────────────────────────────────────────
 
-/** Marketplace folders under each brand that the sync understands. */
-export type Marketplace =
-  | 'amazon'
-  | 'blinkit'
-  | 'swiggy_instamart'
-  | 'zepto'
-  | 'flipkart'
-  | 'myntra'
-  | 'nykaa'
-  | 'firstcry'
-  | 'meesho';
-export const MARKETPLACES: readonly Marketplace[] = [
-  'amazon',
-  'blinkit',
-  'swiggy_instamart',
-  'zepto',
-  'flipkart',
-  'myntra',
-  'nykaa',
-  'firstcry',
-  'meesho',
-];
+export { MARKETPLACES, type Marketplace } from '@dash/shared';
 
 /**
  * Bucket folder (under each brand) for a marketplace. Upload and sync MUST agree
