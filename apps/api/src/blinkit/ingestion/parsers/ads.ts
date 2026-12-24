@@ -1,6 +1,6 @@
 import type { SheetData } from '../sheet-grid';
 import { col } from '../sheet-grid';
-import { idStr, inferDateOrder, num, str, toISODate } from '../clean';
+import { idStr, inferDateOrder, num, str, toISODate } from '#api/ingestion/clean';
 import type { ParseResult } from './types';
 
 export type AdType = 'PL' | 'PR' | 'BL';

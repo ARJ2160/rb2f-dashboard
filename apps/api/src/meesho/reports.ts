@@ -6,7 +6,7 @@ import {
 import { and, eq } from 'drizzle-orm';
 import { db } from '../db/client';
 import { meManualAds } from './schema';
-import { q } from '../blinkit/reports/queries';
+import { q } from '#api/db/queries';
 import { meeshoItems, meeshoNet } from './reports/sources';
 import { canonCat, getMeDims } from './reports/dims';
 

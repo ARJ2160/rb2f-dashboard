@@ -1,5 +1,5 @@
 import { dimensionLoader } from '../../marketplace/dimensions';
-import { q } from '../../blinkit/reports/queries';
+import { q } from '#api/db/queries';
 export const canonCat = (s: string): string => s.trim().toUpperCase() || 'UNMAPPED';
 export interface SkuDim { sku: string; name: string; category: string; mapped: boolean }
 export interface Dims { skus: Map<string, SkuDim>; categories: string[] }

@@ -1,6 +1,7 @@
 import { addInto, blank, salesCityOf, type BkCityAdsResponse, type BkCityAdsRow } from '@dash/shared/blinkit';
 import { getDims, itemsIn, campaignsIn } from './dims';
-import { ADS_SUMS, adsRow, salesRow, q, inList } from './queries';
+import { q, inList } from '#api/db/queries';
+import { ADS_SUMS, adsRow, salesRow } from './queries';
 import type { RangeArgs } from './summary.service';
 
 /* City-level ads under the exact-targeting rule.

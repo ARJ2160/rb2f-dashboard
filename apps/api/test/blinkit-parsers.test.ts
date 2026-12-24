@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { idStr, inferDateOrder, num, toISODate } from '../src/blinkit/ingestion/clean';
+import { idStr, inferDateOrder, num, toISODate } from '#api/ingestion/clean';
 import { detectReport } from '../src/blinkit/ingestion/detect-report';
 import { parseAds } from '../src/blinkit/ingestion/parsers/ads';
 import { parseInventory } from '../src/blinkit/ingestion/parsers/inventory';

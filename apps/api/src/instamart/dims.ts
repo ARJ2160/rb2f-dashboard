@@ -1,7 +1,7 @@
 import { makeCategoryNormaliser, makeSkuNormaliser, normKey } from '@dash/shared/blinkit';
 
 import { bkConfig } from '../blinkit/config';
-import { q } from '../blinkit/reports/queries';
+import { q } from '#api/db/queries';
 
 /* Instamart dimensions, rebuilt from the SKU mapper + what the reports contain.
    - Item Code (sales)          → SKU, Category (Item Code block of the mapper)

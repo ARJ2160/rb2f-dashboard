@@ -1,11 +1,11 @@
 import { FC_REPORT_LABEL, type FcReportType } from '@dash/shared/firstcry';
 import { and, eq, inArray } from 'drizzle-orm';
-import { inferDateOrder, num, str, toISODate } from '../blinkit/ingestion/clean';
+import { inferDateOrder, num, str, toISODate } from '#api/ingestion/clean';
 import { accumulateAd, exportPeriod } from '../marketplace/imports';
 import { parseSkuMapper, parseCampaignMapper } from '../marketplace/mappers';
 import { hasMapperColumns, unknownReport } from '../marketplace/sheet-reader';
 import { db, type Tx } from '../db/client';
-import { toUtf8Csv } from '../gcs/warehouse';
+import { toUtf8Csv } from '#api/ingestion/csv-encoding';
 import { invalidateFcDims } from './reports/dims';
 import { readFirstcryWorkbook, type Sheet } from './sheet-reader';
 import { fcAdCategory, fcAdKeyword, fcAdProduct, fcCampaignMap, fcDailySkuSales, fcSkuMap } from './schema';

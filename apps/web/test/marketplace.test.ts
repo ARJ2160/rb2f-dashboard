@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { tabsFor } from '../components/marketplace/dashboard';
-import { gcsIngestChunked } from '../lib/api';
+import { tabsFor } from '@/features/retail/dashboard';
+import { gcsIngestChunked } from '@/features/ingestion/api';
 
 test('only applicable analysis tabs follow the four shared reports', () => {
   const common = ['summary', 'dsr', 'dur', 'category'];

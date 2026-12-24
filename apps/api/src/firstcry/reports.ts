@@ -3,7 +3,7 @@ import {
   type FcAsinResponse, type FcCatAdvResponse, type FcDailyResponse, type FcDurResponse,
   type FcGroupsResponse, type FcKeywordsResponse, type FcMetaResponse,
 } from '@dash/shared/firstcry';
-import { q } from '../blinkit/reports/queries';
+import { q } from '#api/db/queries';
 import { canonCat, getFcDims } from './reports/dims';
 
 export interface RangeArgs { profileId: string; from: string; to: string; category?: string | undefined }

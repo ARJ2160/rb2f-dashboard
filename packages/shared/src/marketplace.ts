@@ -1,7 +1,7 @@
 import { pct, ratio, type AdMetrics } from './metrics';
 import type { SummaryRow } from './api-types';
 
-export const retailMarkets = ['flipkart', 'myntra', 'nykaa', 'meesho', 'firstcry'] as const;
+export const retailMarkets = ['flipkart', 'myntra', 'nykaa', 'meesho', 'firstcry'] as const satisfies readonly import('./marketplaces').Marketplace[];
 export type RetailMarket = (typeof retailMarkets)[number];
 export type RetailView = 'summary' | 'dsr' | 'dur' | 'category' | 'placements' | 'search';
 export const retailReports = {

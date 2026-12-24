@@ -1,7 +1,7 @@
 import { normKey, type ZpChannel } from '@dash/shared/zepto';
 
-import { q } from '../../blinkit/reports/queries';
-import { GCS_PROFILE_PREFIX, isGcsProfile } from '../../gcs/paths';
+import { q } from '#api/db/queries';
+import { GCS_PROFILE_PREFIX, isGcsProfile } from '#api/ingestion/profiles';
 
 /** Zepto dimensions: SKU → canonical category (SKU mapper) and campaign → category
     (campaign mapper, with the SKU-mapper category of its advertised products as a

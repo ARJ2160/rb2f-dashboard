@@ -1,4 +1,4 @@
-import { num, str } from '../blinkit/ingestion/clean';
+import { num, str } from '#api/ingestion/clean';
 import type { Sheet } from './sheet-reader';
 
 function clean(value: unknown) {

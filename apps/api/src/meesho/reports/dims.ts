@@ -1,6 +1,6 @@
 import { dimensionLoader } from '../../marketplace/dimensions';
 import { meeshoItems } from './sources';
-import { q } from '../../blinkit/reports/queries';
+import { q } from '#api/db/queries';
 export const canonCat = (s: string): string => s.trim().toUpperCase() || 'UNMAPPED';
 export interface SkuDim {
   sku: string;

@@ -1,6 +1,6 @@
 import type { SheetData } from '../sheet-grid';
 import { col } from '../sheet-grid';
-import { idStr, num, str } from '../clean';
+import { idStr, num, str } from '#api/ingestion/clean';
 import type { ParseResult } from './types';
 
 export interface InventoryRow {

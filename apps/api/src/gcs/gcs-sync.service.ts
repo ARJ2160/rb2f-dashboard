@@ -1,5 +1,4 @@
 import type {
-  FileUploadResult,
   GcsBrand,
   GcsBrandsResponse,
   GcsFileEntry,
@@ -11,21 +10,13 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { env } from '../config/env';
 import { db, sqlClient } from '../db/client';
 import { gcsObjects } from '../db/schema';
-import { ingestSlots } from '../lib/ingest-slots';
+import { processMarketplaceFile, type SheetResult } from '#api/ingestion/process-marketplace';
 import { Cooldowns, formatWait } from '../lib/limits';
 import { log } from '../lib/logger';
 import { markDimsStale, rebuildCampaignDims } from '../reports/dims';
-import { ingestBlinkitFile } from '../blinkit/ingestion/ingest';
-import { ingestInstamartFile } from '../instamart/ingest';
-import { ingestZeptoFile, refreshZeptoSkuNames } from '../zepto/ingest';
-import { ingestFlipkartFile } from '../flipkart/ingest';
-import { ingestMyntraFile } from '../myntra/ingest';
-import { ingestNykaaFile } from '../nykaa/ingest';
-import { ingestFirstcryFile } from '../firstcry/ingest';
-import { ingestMeeshoFile } from '../meesho/ingest';
+import { refreshZeptoSkuNames } from '#api/zepto/ingest';
 import { GcsClient, GcsError, type GcsObject } from './gcs-client';
 import { deleteBrandFiles } from './gcs-ingest';
-import { ingestWarehouseFile } from './warehouse-ingest';
 import { createSyncJob, latestSyncJob, patchSyncJob, runningSyncJob } from './sync-jobs.store';
 import { dispatchSyncJob } from './sync-dispatch';
 import {
@@ -572,31 +563,11 @@ async function ingestObject(
       message: `Download failed: ${(err as Error).message}`,
     };
   }
-  const sheets = await ingestSlots.run<SheetResult[]>(
-    () =>
-      marketplace === 'blinkit'
-        ? ingestBlinkitFile(profileId, file, buffer)
-        : marketplace === 'swiggy_instamart'
-          ? ingestInstamartFile(profileId, file, buffer)
-          : marketplace === 'zepto'
-            ? ingestZeptoFile(profileId, file, buffer, { deferSkuResolution: true })
-            : marketplace === 'flipkart'
-              ? ingestFlipkartFile(profileId, file, buffer)
-              : marketplace === 'myntra'
-                ? ingestMyntraFile(profileId, file, buffer)
-                : marketplace === 'nykaa'
-                  ? ingestNykaaFile(profileId, file, buffer)
-                  : marketplace === 'firstcry'
-                    ? ingestFirstcryFile(profileId, file, buffer)
-                    : marketplace === 'meesho'
-                      ? ingestMeeshoFile(profileId, file, buffer)
-                      : ingestWarehouseFile(profileId, file, buffer) // amazon + marketplaces without a dedicated parser yet
-  );
+  const sheets = await processMarketplaceFile(marketplace, profileId, file, buffer);
   return summarize(file, sheets);
 }
 
 /** Per-sheet results (Amazon FileUploadResult or the Blinkit equivalent) → one result per object. */
-type SheetResult = Omit<FileUploadResult, 'reportType'> & { reportType?: string | undefined };
 export function summarize(file: string, sheets: SheetResult[]): GcsFileResult {
   const stored = sheets.filter((s) => s.status === 'stored');
   const status = sheets.some((s) => s.status === 'error') ? 'error' : stored.length ? 'stored' : 'skipped';

@@ -6,7 +6,7 @@ import {
   type MyTargetType, type MyTopTermsResponse,
 } from '@dash/shared/myntra';
 
-import { q } from '../blinkit/reports/queries';
+import { q } from '#api/db/queries';
 import { canonCat, getMyDims } from './reports/dims';
 import { resolvedStyleSales } from './reports/sales-source';
 
