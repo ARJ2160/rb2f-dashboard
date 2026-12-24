@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { adsRow, salesRow } from '#api/blinkit/reports/queries';
 
 import {
+  blank,
   daysOfCover,
   docStatus,
   feederCity,
@@ -83,4 +85,11 @@ test('city rule (warehouse names): 3-letter city codes, "Top 5 cities" never cit
   assert.equal(city('Tulsi Honey/Kw/Gen/Spotlight'), 'none');
   assert.equal(salesCityOf('Noida'), 'Ghaziabad');
   assert.equal(salesCityOf('Pune'), 'Pune');
+});
+
+test('Blinkit SQL projections keep numeric sales, orders and ad values separate', () => {
+  const row = { rev: '410.50', units: '3', orders: '2', spend: '15.25', impr: '1400', aunits: null };
+  assert.deepEqual(salesRow(row), { ...blank(), rev: 410.5, units: 3, orders: 2 });
+  assert.deepEqual(adsRow(row), { ...blank(), spend: 15.25, impr: 1400 });
+  assert.deepEqual(salesRow({ rev: null, units: '0' }), blank());
 });

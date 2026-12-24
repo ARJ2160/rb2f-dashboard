@@ -37,7 +37,9 @@ client.listObjects = async (prefix) =>
       size: bytes.length,
       updated: '2026-01-06T00:00:00Z',
     }));
+let failCampaign = false;
 client.download = async (name) => {
+  if (failCampaign && name.includes('/campaign/')) throw new Error('Simulated download failure');
   const bytes = objects.get(name);
   assert.ok(bytes);
   return bytes;
@@ -56,7 +58,21 @@ try {
   };
   for (const market of markets) {
     const count = Object.keys(sampleReports(market)).length;
-    for (const step of ['first', 'unchanged', 'force']) {
+    failCampaign = true;
+    const partial = await startSync('sample', false, market, 'test', true);
+    assert.equal(partial.failed, 1);
+    assert.equal(partial.stored, count - 1);
+    assert.match(
+      partial.results.find((r) => r.status === 'error')?.message ?? '',
+      /Simulated download failure/
+    );
+    failCampaign = false;
+    const retried = await startSync('sample', false, market, 'test', true);
+    assert.equal(retried.stored, 1);
+    assert.equal(retried.unchanged, count - 1);
+    assert.equal(retried.failed, 0);
+    await checkDaily(market, retried.profileId, request);
+    for (const step of ['unchanged', 'force']) {
       const job = await startSync('sample', step === 'force', market, 'test', true);
       assert.equal(job.state, 'done', JSON.stringify(job));
       assert.equal(job.stored, step === 'unchanged' ? 0 : count, JSON.stringify(job.results));
@@ -64,7 +80,7 @@ try {
       await checkDaily(market, job.profileId, request);
     }
   }
-  console.log('PASS offline sync, unchanged generations and forced reprocessing');
+  console.log('PASS offline sync, download retry, unchanged generations and forced reprocessing');
 } finally {
   server.close();
   await sqlClient.end();
