@@ -14,6 +14,7 @@
     "build": "cd apps/web && bun run build",
     "typecheck": "cd packages/shared && bun run typecheck && cd ../../apps/api && bun run typecheck && cd ../web && bun run typecheck",
     "test": "cd apps/api && bun run test && cd ../web && bun run test",
+    "test:integration": "cd apps/api && bun ./scripts/check-integration.ts",
     "db:up": "docker compose up -d db",
     "db:down": "docker compose down",
     "db:generate": "cd apps/api && bun run db:generate",

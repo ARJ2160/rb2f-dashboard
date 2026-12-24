@@ -104,7 +104,7 @@ export function UnitsView({ market, profileId, category, from, to, metric }: Pro
 
 type SalesRows = RetailPerformance['daily'];
 const rowClass = 'border-b border-line/60 odd:bg-surface even:bg-stripe hover:bg-accent-soft';
-function MetricsTable({
+export function MetricsTable({
   label,
   columns,
   rows,

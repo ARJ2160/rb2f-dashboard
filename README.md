@@ -19,9 +19,13 @@ apps/*/Dockerfile    production images (Cloud Run); cloudbuild.yaml deploys them
 ```
 apps/api/src
   config/env.ts              env validation (zod), loads apps/api/.env
+  db/queries.ts              shared query and list-filter helpers
   db/schema.ts               tables (see "Storage model")
   db/migrate.ts              applies ./drizzle migrations
   ingestion/
+    process-marketplace.ts   dispatch to the nine marketplace processors
+    clean.ts, csv-encoding.ts  numeric, date and text decoding helpers
+    file-order.ts, filename.ts, profiles.ts  batch order, names and profile IDs
     sheet-reader.ts          xlsx/csv → rows; finds the real header row; every tab of a workbook
     detect-report.ts         report type from COLUMNS first, then sheet / file name
     parsers/*.ts             one pure parser per report (no I/O — unit-tested)
@@ -29,7 +33,7 @@ apps/api/src
     ingest.service.ts        file → sheets → detect → parse → store, per-sheet results
     uploads.router.ts        POST/GET /api/uploads
   gcs/
-    gcs-client.ts            read-only GCS JSON API client (key-file JWT locally, metadata server on Cloud Run; no Google SDK)
+    gcs-client.ts            GCS JSON API client (key-file JWT locally, metadata server on Cloud Run; no Google SDK)
     paths.ts                 bucket layout → brands / files (pure, unit-tested)
     gcs-sync.service.ts      bucket files → the same ingest pipeline, per brand profile
     gcs.router.ts            /api/gcs/*
@@ -44,16 +48,33 @@ apps/api/src
     ingestion/               sheet reader, detect-by-columns, pure parsers, replace-by-date store, ingest.ts
     reports/                 dims (mappers), MoM/WoW, DSR, DUR, category/SKU, geo, city ads, keywords, inventory DOC
     blinkit.router.ts        /api/blinkit/*
+  marketplace/               shared retail reports, mappings and dated ad imports
+  flipkart/, myntra/, nykaa/, firstcry/, meesho/  retail parsers and storage
+  instamart/, zepto/         quick commerce parsers and reports
 apps/web
-  app/upload/page.tsx        drag-and-drop upload + per-sheet results + history
-  app/reports/page.tsx       report tabs for the profile in the top bar (uploaded data)
-  app/gcs/page.tsx           same report tabs for a brand synced from the GCS warehouse
-  app/api/[...path]/route.ts every browser /api/* call is forwarded to the API (lib/api-proxy.ts)
-  components/reports-dashboard.tsx  the shared report tabs used by both pages
-  components/blinkit/        Blinkit report tabs (shown on /gcs when "Blinkit" is selected)
-  lib/blinkit-api.ts         /api/blinkit/* client
+  app/page.tsx               dashboard route
+  app/ingest/page.tsx        upload route
+  app/api/[...path]/route.ts API proxy
+  config/marketplaces.ts     marketplace choices and saved selection keys
+  features/dashboard/        selection, sync state and file history
+  features/ingestion/        upload catalog, batch preparation and API client
+  features/retail/           DSR, DUR, category and advertising views
+  features/amazon/, features/blinkit/, features/zepto/, features/inventory/
+  components/                reusable controls, tables, charts and shell
+  lib/http.ts                shared HTTP utilities
+packages/shared/src
+  marketplaces.ts            marketplace IDs, labels and types
+  report-catalog.ts          upload report IDs and folders
+  marketplace.ts             retail metric definitions and DSR columns
 packages/shared/src/blinkit  Blinkit types, metric formulas, city rule, DOC maths — import from `@dash/shared/blinkit`
 ```
+
+Use `#api/` for API source imports and `@/` for web imports. Both apps consume `@dash/shared`.
+
+## Regression checks
+
+Run `bun run typecheck`, `bun run test` and `bun run build` from the repository root.
+With a local Docker engine, `bun run test:integration` starts a disposable PostgreSQL 16 database, applies migrations and exercises all five retail marketplaces. It simulates GCS object listings and downloads for Flipkart and Myntra, then checks daily DSR values, date filters, unchanged files and forced reprocessing. It uses synthetic reports and stops the container on exit.
 
 ## Getting started
 
