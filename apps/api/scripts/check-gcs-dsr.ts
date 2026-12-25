@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { isRetailMarket } from '@dash/shared';
+import { marketplaceFolder } from '#api/connectors/gcs/paths';
 import { createApp } from '#api/app';
 import { env } from '#api/config/env';
 import { sqlClient } from '#api/db/client';
@@ -79,6 +81,60 @@ try {
       assert.equal(job.unchanged, step === 'unchanged' ? count : 0);
       await checkDaily(market, job.profileId, request);
     }
+  }
+  const day = '2026-01-04';
+  const retailSales = 'Date,SKU,Revenue,Units\n2026-01-04,P1,309,1';
+  const samples = [
+    [
+      'amazon',
+      'seller_central',
+      '(Parent) ASIN,(Child) ASIN,Title,Sessions - Total,Page Views - Total,Units Ordered,Ordered Product Sales,Total Order Items,Date\nB000000001,B000000002,Example,22,33,1,309,1,2026-01-04',
+    ],
+    [
+      'blinkit',
+      'sales',
+      'Order Id,Order Date,Item Id,Product Name,Customer City,Customer State,Order Status,Quantity,Selling Price (Rs),Total Gross Bill Amount\n1,2026-01-04,10205890,Honey,Bangalore,Karnataka,DELIVERED,1,309,309',
+    ],
+    [
+      'swiggy_instamart',
+      'sales',
+      'ORDERED_DATE,CITY,STORE_ID,PRODUCT_NAME,ITEM_CODE,UNITS_SOLD,GMV\n2026-01-04,Delhi,12,Honey,1234,1,309',
+    ],
+    [
+      'zepto',
+      'total_sales',
+      'Sales Date,SKU ID,SKU Name,City,Quantity,GMV\n2026-01-04,1234,Honey,Delhi,1,309',
+    ],
+    ['nykaa', 'sales_report', retailSales],
+    ['firstcry', 'sales', retailSales],
+    ['meesho', 'br', retailSales],
+  ] as const;
+  for (const [market, type, csv] of samples) {
+    const prefix = 'sample/' + marketplaceFolder(market) + '/';
+    objects.set(prefix + type + '/sample_' + type + '_20260104_20260104.csv', Buffer.from(csv));
+    if (market === 'zepto') {
+      objects.set(
+        prefix + 'sponsored_products/campaign/sample_sp_campaign_20260104_20260104.csv',
+        Buffer.from(
+          'Date,CampaignName,CampaignType,Spend,Revenue,Impressions,Clicks\n2026-01-04,Launch,SP,20,100,500,10'
+        )
+      );
+    }
+    const job = await startSync('sample', false, market, 'test', true);
+    assert.equal(job.state, 'done', JSON.stringify(job));
+    assert.equal(job.stored, market === 'zepto' ? 2 : 1, JSON.stringify(job.results));
+    const params = new URLSearchParams({ profileId: job.profileId, from: day, to: day });
+    const path =
+      market === 'amazon'
+        ? '/reports/dsr'
+        : isRetailMarket(market)
+          ? '/' + market + '/dashboard/performance'
+          : '/' + (market === 'swiggy_instamart' ? 'instamart' : market) + '/dsr';
+    const { total } = (await request(path + '?' + params)) as { total: Record<string, number> };
+    assert.equal(total.sales ?? total.rev, 309, market + ' sales');
+    assert.equal(total.unitsSold ?? total.units, 1, market + ' units');
+    if (market === 'zepto') assert.equal(total.spend, 20);
+    console.log(market, 'sync and DSR verified');
   }
   console.log('PASS offline sync, download retry, unchanged generations and forced reprocessing');
 } finally {

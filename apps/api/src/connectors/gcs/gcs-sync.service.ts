@@ -10,12 +10,12 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { env } from '#api/config/env';
 import { db, sqlClient } from '#api/db/client';
 import { gcsObjects } from '#api/db/schema';
-import { processMarketplaceFile, type SheetResult } from '#api/ingestion/process-marketplace';
 import { Cooldowns, formatWait } from '#api/lib/limits';
 import { log } from '#api/lib/logger';
 import { markDimsStale, rebuildCampaignDims } from '#api/marketplaces/amazon/reports/dims';
 import { refreshZeptoSkuNames } from '#api/marketplaces/zepto/ingest';
-import { GcsClient, GcsError, type GcsObject } from './gcs-client';
+import { GcsClient, GcsError } from './gcs-client';
+import { ingestObject, recordObject } from './sync-object';
 import { deleteBrandFiles } from './gcs-ingest';
 import { createSyncJob, latestSyncJob, patchSyncJob, runningSyncJob } from './sync-jobs.store';
 import { dispatchSyncJob } from './sync-dispatch';
@@ -40,12 +40,9 @@ import {
  * replace-by-date store) into the brand's own profile `gcs_<brand>`. Objects
  * whose GCS generation hasn't changed since the last sync are skipped.
  *
- * Two marketplaces share this flow:
- *   amazon  → `<brand>/amazon/`  (GCS_MARKETPLACE_FOLDER) → Amazon tables / reports
- *   blinkit → `<brand>/blinkit/` (GCS_BLINKIT_FOLDER)     → bk_* tables / Blinkit reports
- * Both keep their ledger rows in gcs_objects (object names include the folder).
- *
- * The bucket is only ever read.
+ * All marketplaces share this sync path. The ledger keys include the marketplace
+ * folder so one marketplace's sync never removes another's entries. Sync only
+ * reads the bucket. Upload and brand deletion use separate write operations.
  *
  * Guard rails (a sync downloads and parses every new file of a brand):
  *   - one job per brand + marketplace — clicking Sync again joins the running job;
@@ -501,10 +498,10 @@ async function runSync(
         rowsStored: 0,
         message: `Larger than GCS_MAX_FILE_MB (${env.GCS_MAX_FILE_MB} MB).`,
       };
-      await record(folder.profileId, obj, result);
+      await recordObject(folder.profileId, obj, result);
     } else {
-      result = await ingestObject(folder.profileId, obj, file, marketplace);
-      await record(folder.profileId, obj, result);
+      result = await ingestObject(gcs(), folder.profileId, obj, file, marketplace);
+      await recordObject(folder.profileId, obj, result);
       if (result.status === 'stored') anyStored = true;
     }
 
@@ -543,75 +540,6 @@ async function runSync(
   }
   job.state = 'done';
   job.finishedAt = new Date().toISOString();
-}
-
-async function ingestObject(
-  profileId: string,
-  obj: GcsObject,
-  file: string,
-  marketplace: Marketplace
-): Promise<GcsFileResult> {
-  let buffer: Buffer;
-  try {
-    buffer = await gcs().download(obj.name, obj.generation);
-  } catch (err) {
-    return {
-      file,
-      status: 'error',
-      reportTypes: [],
-      rowsStored: 0,
-      message: `Download failed: ${(err as Error).message}`,
-    };
-  }
-  const sheets = await processMarketplaceFile(marketplace, profileId, file, buffer);
-  return summarize(file, sheets);
-}
-
-/** Per-sheet results (Amazon FileUploadResult or the Blinkit equivalent) → one result per object. */
-export function summarize(file: string, sheets: SheetResult[]): GcsFileResult {
-  const stored = sheets.filter((s) => s.status === 'stored');
-  const status = sheets.some((s) => s.status === 'error') ? 'error' : stored.length ? 'stored' : 'skipped';
-  const froms = stored
-    .map((s) => s.from)
-    .filter((d): d is string => !!d)
-    .sort();
-  const tos = stored
-    .map((s) => s.to)
-    .filter((d): d is string => !!d)
-    .sort();
-  const messages = sheets.flatMap((s) => [s.message, ...(s.warnings ?? [])]).filter((m): m is string => !!m);
-  return {
-    file,
-    status,
-    reportTypes: [...new Set(sheets.map((s) => s.reportType).filter((t): t is NonNullable<typeof t> => !!t))],
-    rowsStored: stored.reduce((n, s) => n + (s.rowsStored ?? 0), 0),
-    ...(froms.length ? { from: froms[0]! } : {}),
-    ...(tos.length ? { to: tos[tos.length - 1]! } : {}),
-    ...(messages.length ? { message: [...new Set(messages)].join(' | ') } : {}),
-  };
-}
-
-async function record(profileId: string, obj: GcsObject, r: GcsFileResult): Promise<void> {
-  const values = {
-    generation: obj.generation,
-    size: obj.size,
-    objectUpdated: obj.updated ? new Date(obj.updated) : null,
-    status: r.status,
-    reportTypes: r.reportTypes.join(',') || null,
-    rowsStored: r.rowsStored,
-    dateFrom: r.from ?? null,
-    dateTo: r.to ?? null,
-    message: r.message ?? null,
-    syncedAt: new Date(),
-  };
-  try {
-    await db
-      .insert(gcsObjects)
-      .values({ profileId, objectName: obj.name, ...values })
-      .onConflictDoUpdate({ target: [gcsObjects.profileId, gcsObjects.objectName], set: values });
-  } catch (err) {
-    log.error('Failed to record a GCS object in the ledger', { err, object: obj.name });
-  }
 }
 
 /** Ledger rows for a brand (what was synced, when, and how it went). */
@@ -672,3 +600,5 @@ export function startAutoSync(): (() => void) | null {
     clearInterval(timer);
   };
 }
+
+export { summarize } from './sync-object';

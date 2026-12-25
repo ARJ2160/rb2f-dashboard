@@ -26,31 +26,24 @@ apps/api/src
     process-marketplace.ts   dispatch to the nine marketplace processors
     clean.ts, csv-encoding.ts  numeric, date and text decoding helpers
     file-order.ts, filename.ts, profiles.ts  batch order, names and profile IDs
-    sheet-reader.ts          xlsx/csv → rows; finds the real header row; every tab of a workbook
-    detect-report.ts         report type from COLUMNS first, then sheet / file name
-    parsers/*.ts             one pure parser per report (no I/O — unit-tested)
-    store.ts                 replace-by-date writes
-    ingest.service.ts        file → sheets → detect → parse → store, per-sheet results
-    uploads.router.ts        POST/GET /api/uploads
-  gcs/
-    gcs-client.ts            GCS JSON API client (key-file JWT locally, metadata server on Cloud Run; no Google SDK)
-    paths.ts                 bucket layout → brands / files (pure, unit-tested)
-    gcs-sync.service.ts      bucket files → the same ingest pipeline, per brand profile
+    uploads.router.ts        Amazon upload and history endpoints
+  connectors/gcs/
+    gcs-client.ts            GCS JSON API client
+    paths.ts                 bucket layout and brand profiles
+    gcs-ingest.ts            upload planning and duplicate-date warnings
+    gcs-sync.service.ts      sync jobs, locking and cooldowns
+    sync-object.ts           object download, processing and ledger updates
     gcs.router.ts            /api/gcs/*
-  lib/limits.ts              rate limiter, semaphore, cooldowns (in memory — one API instance)
-  middleware/rate-limit.ts   per-user limits on /api, uploads and syncs
-  reports/
-    dsr.service.ts           GET /api/reports/dsr
-    dur.service.ts           GET /api/reports/dur
-    coverage.service.ts      GET /api/reports/coverage
-  blinkit/                   Blinkit marketplace (see "Blinkit" below)
-    schema.ts                bk_* tables (re-exported from db/schema.ts)
-    ingestion/               sheet reader, detect-by-columns, pure parsers, replace-by-date store, ingest.ts
-    reports/                 dims (mappers), MoM/WoW, DSR, DUR, category/SKU, geo, city ads, keywords, inventory DOC
-    blinkit.router.ts        /api/blinkit/*
-  marketplace/               shared retail reports, mappings and dated ad imports
-  flipkart/, myntra/, nykaa/, firstcry/, meesho/  retail parsers and storage
-  instamart/, zepto/         quick commerce parsers and reports
+  marketplaces/
+    amazon/ingestion/        warehouse adapters, report detection, parsers and storage
+    amazon/reports/          Amazon DSR, DUR and coverage
+    blinkit/                 sales, advertising and inventory
+    instamart/               Instamart parsers, storage and reports
+    zepto/                   ingest.ts coordinates parsers.ts and store.ts
+    retail/                  shared reports, mappings and dated ad imports
+    flipkart/, myntra/, nykaa/, firstcry/, meesho/  retail parsers and storage
+  lib/limits.ts              rate limiter, semaphore and cooldowns
+  middleware/rate-limit.ts   per-user limits on requests, uploads and syncs
 apps/web
   app/page.tsx               dashboard route
   app/ingest/page.tsx        upload route
@@ -74,7 +67,7 @@ Use `#api/` for API source imports and `@/` for web imports. Both apps consume `
 ## Regression checks
 
 Run `bun run typecheck`, `bun run test` and `bun run build` from the repository root.
-With a local Docker engine, `bun run test:integration` starts a disposable PostgreSQL 16 database, applies migrations and exercises all five retail marketplaces. It simulates GCS object listings and downloads for Flipkart and Myntra, then checks daily DSR values, date filters, unchanged files and forced reprocessing. It uses synthetic reports and stops the container on exit.
+With a local Docker engine, `bun run test:integration` starts a disposable PostgreSQL 16 database, applies migrations and exercises all five retail marketplaces. It simulates GCS listings and downloads for all nine marketplaces and checks DSR sales and units. Flipkart and Myntra checks also cover every daily column, date filters, download retries, unchanged files and forced reprocessing. It uses synthetic reports and stops the container on exit.
 
 ## Getting started
 
@@ -151,7 +144,7 @@ The page has an **Amazon | Blinkit** switch next to the brand picker (remembered
 - **Sync**: picking a brand that was never synced pulls it automatically; _Sync now_ pulls new or changed files (by GCS generation), _Re-ingest all_ re-reads everything. Mapper files go first, then oldest → newest, so a newer export of the same dates wins. Campaign filters are rebuilt once per sync. Optional background sync: `GCS_SYNC_INTERVAL_MIN`.
 - **Ledger**: `gcs_objects` records every object synced (both marketplaces; object names carry the folder, so counts are kept apart) (generation, status, report type, dates, rows); _Show files_ on the page lists it. Each file is also in the normal upload log of the `gcs_<brand>` profile.
 - Files deleted from the bucket keep their data in the dashboard (same as an upload); re-ingest a corrected file to replace those dates.
-- **Warehouse formats** (`apps/api/src/gcs/warehouse.ts`, GCS route only). The warehouse holds the _new Amazon Ads console_ exports, which the upload parsers don't read directly; each sheet is rewritten into the classic columns and then parsed / stored exactly like an upload:
+- **Warehouse formats** (`apps/api/src/marketplaces/amazon/ingestion/warehouse.ts`, GCS route only). The warehouse holds the _new Amazon Ads console_ exports, which the upload parsers don't read directly; each sheet is rewritten into the classic columns and then parsed / stored exactly like an upload:
 
   | Folder                             | Warehouse format                                                                   | Becomes                                                                                                                                                                                                                                                  |
   | ---------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -310,7 +303,7 @@ Setup: `bun install` (no new packages) → `bun run db:migrate` (0010) → put f
 ## Adding the next report type
 
 1. Add/flip it in `packages/shared/src/report-types.ts` (`inScope: true`).
-2. Write a pure parser in `apps/api/src/ingestion/parsers/` + a test in `apps/api/test/`.
+2. Write a pure parser in `apps/api/src/marketplaces/amazon/ingestion/parsers/` + a test in `apps/api/test/`.
 3. Add a table in `db/schema.ts` → `bun run db:generate` → `bun run db:migrate`.
 4. Wire it in `ingest.service.ts` and `store.ts`.
 
