@@ -10,8 +10,11 @@
  * dashboard immediately.
  */
 
+import { createHash } from 'node:crypto';
+
 import { env } from '../config/env';
 import { resolveBlinkitAdReportType } from '#api/blinkit/ingestion/ad-report-type';
+import { fileDateRange } from '#api/ingestion/clean';
 import { buildFilename } from '#api/ingestion/filename';
 import { GcsClient, GcsError, READ_WRITE_SCOPE } from './gcs-client';
 import { marketplaceFolder, type Marketplace } from './paths';
@@ -44,7 +47,7 @@ export interface IngestFileResult {
   filename: string;
   objectName: string;
   size: number;
-  status: 'uploaded' | 'error';
+  status: 'uploaded' | 'date_conflict' | 'error';
   message?: string;
 }
 
@@ -53,10 +56,52 @@ export function objectName(brand: string, reportType: ReportType, filename: stri
   return `${brand}/${marketplaceFolder(reportType.marketplace)}/${reportType.folder}/${filename}`;
 }
 
+type UploadFile = { reportType: ReportType; name: string; buffer: Buffer };
+
+async function duplicateDateWarnings(
+  client: GcsClient,
+  brand: string,
+  files: readonly UploadFile[]
+): Promise<Map<UploadFile, string>> {
+  const prefixes = [...new Set(files.map(({ reportType }) => marketplaceFolder(reportType.marketplace)))];
+  const listings = await Promise.all(
+    prefixes.map(async (folder) => {
+      const objects = await client.listObjects(`${brand}/${folder}/`);
+      const datesByHash = new Map<string, Set<string>>();
+      for (const obj of objects) {
+        const range = fileDateRange(obj.name.split('/').at(-1)!);
+        if (!obj.md5Hash || !range || range[0] > range[1]) continue;
+        const dates = datesByHash.get(obj.md5Hash) ?? new Set<string>();
+        dates.add(range.join(' to '));
+        datesByHash.set(obj.md5Hash, dates);
+      }
+      return [folder, datesByHash] as const;
+    })
+  );
+  const byMarketplace = new Map(listings);
+  const warnings = new Map<UploadFile, string>();
+  for (const file of files) {
+    const range = fileDateRange(file.name);
+    if (!range) continue;
+    const hash = createHash('md5').update(file.buffer).digest('base64');
+    const selectedDates = range.join(' to ');
+    const dates = byMarketplace.get(marketplaceFolder(file.reportType.marketplace))?.get(hash);
+    const conflictingDates = [...(dates ?? [])].filter((date) => date !== selectedDates).sort();
+    if (conflictingDates.length) {
+      warnings.set(
+        file,
+        `This exact file already exists for ${conflictingDates.join(', ')}. Selected dates are ${selectedDates}.`
+      );
+    }
+  }
+  return warnings;
+}
+
 /** Upload an array of in-memory files (each already routed to its report type) to the warehouse bucket. */
 export async function uploadFilesToGcs(
   brand: string,
-  files: Array<{ reportType: ReportType; name: string; buffer: Buffer }>
+  files: UploadFile[],
+  allowDuplicateDates = false
 ): Promise<IngestFileResult[]> {
   const credFile = env.gcsCredentialsFile ?? null;
   const bucket = env.GCS_BUCKET;
@@ -69,6 +114,22 @@ export async function uploadFilesToGcs(
     credFile !== null
       ? GcsClient.fromKeyFile(bucket, credFile, READ_WRITE_SCOPE)
       : GcsClient.fromMetadataServer(bucket);
+
+  if (!allowDuplicateDates) {
+    const warnings = await duplicateDateWarnings(client, brand, files);
+    if (warnings.size) {
+      return files.map((file) => {
+        const warning = warnings.get(file);
+        return {
+          filename: file.name,
+          objectName: objectName(brand, file.reportType, file.name),
+          size: file.buffer.length,
+          status: warning ? 'date_conflict' : 'error',
+          message: warning ?? 'Upload paused while you review the date warning for this batch.',
+        };
+      });
+    }
+  }
 
   const results: IngestFileResult[] = [];
   for (const file of files) {
@@ -111,18 +172,12 @@ export async function uploadBulkToGcs(
   brand: string,
   startDate: string,
   endDate: string,
-  items: BulkIngestItem[]
+  items: BulkIngestItem[],
+  allowDuplicateDates = false
 ): Promise<{
   results: IngestFileResult[];
   marketplaces: Array<Marketplace>;
 }> {
-  const credFile = env.gcsCredentialsFile ?? null;
-  const bucket = env.GCS_BUCKET;
-  const client =
-    credFile !== null
-      ? GcsClient.fromKeyFile(bucket, credFile, READ_WRITE_SCOPE)
-      : GcsClient.fromMetadataServer(bucket);
-
   // A generic Blinkit "ads" upload is filed into its exact native subfolder
   // (ads_sales/product_listing | product_recommendation | banner_listing) and
   // named to match, so uploads mirror how the warehouse bucket is organised.
@@ -138,7 +193,7 @@ export async function uploadBulkToGcs(
   const typeSeen = new Map<string, number>();
 
   const results: IngestFileResult[] = [];
-  const marketplaces = new Set<Marketplace>();
+  const files: UploadFile[] = [];
 
   for (const it of resolvedItems) {
     const reportType = findReportType(it.marketplace, it.reportTypeId);
@@ -156,22 +211,14 @@ export async function uploadBulkToGcs(
     typeSeen.set(it.reportTypeId, seen);
     const suffix = (typeCounts.get(it.reportTypeId) ?? 1) > 1 ? `_${seen}` : '';
     const filename = buildFilename(brand, it.reportTypeId, startDate, endDate, it.original, suffix);
-    const name = objectName(brand, reportType, filename);
-    try {
-      const uploaded = await client.upload(name, it.buffer, mimeForFilename(filename));
-      results.push({ filename, objectName: name, size: uploaded.size, status: 'uploaded' });
-      marketplaces.add(it.marketplace);
-    } catch (err) {
-      results.push({
-        filename,
-        objectName: name,
-        size: it.buffer.length,
-        status: 'error',
-        message: err instanceof GcsError ? err.message : 'Upload failed — please retry.',
-      });
-    }
+    files.push({ reportType, name: filename, buffer: it.buffer });
   }
-  return { results, marketplaces: [...marketplaces] };
+  const uploaded = await uploadFilesToGcs(brand, files, allowDuplicateDates);
+  const marketplaces = new Set<Marketplace>();
+  for (const [index, result] of uploaded.entries()) {
+    if (result.status === 'uploaded') marketplaces.add(files[index]!.reportType.marketplace);
+  }
+  return { results: [...results, ...uploaded], marketplaces: [...marketplaces] };
 }
 
 // ── Brand creation (empty brand folder) ──────────────────────────────────────

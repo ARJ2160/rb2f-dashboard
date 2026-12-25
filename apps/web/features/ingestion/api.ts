@@ -67,7 +67,7 @@ export interface IngestFileResult {
   filename: string;
   objectName: string;
   size: number;
-  status: 'uploaded' | 'error';
+  status: 'uploaded' | 'date_conflict' | 'error';
   message?: string;
 }
 
@@ -118,7 +118,7 @@ export async function gcsIngestBulk(
   endDate: string,
   assignments: FileAssignment[],
   files: File[],
-  opts: { sync?: boolean } = {}
+  opts: { sync?: boolean; allowDuplicateDates?: boolean } = {}
 ): Promise<BulkIngestResponse> {
   const fd = new FormData();
   fd.set('brand', brand);
@@ -128,6 +128,7 @@ export async function gcsIngestBulk(
   // Suppress the server-side sync so the chunked orchestrator can run one sync
   // after every chunk has uploaded (see gcsIngestChunked).
   if (opts.sync === false) fd.set('sync', 'false');
+  if (opts.allowDuplicateDates) fd.set('allowDuplicateDates', 'true');
   for (const f of files) fd.append('files', f, f.name);
   return json(await fetch(`${API_URL}/api/gcs/ingest-bulk`, { method: 'POST', body: fd }));
 }
@@ -147,7 +148,7 @@ export async function gcsIngestChunked(
   endDate: string,
   assignments: FileAssignment[],
   files: File[],
-  maxBytesPerChunk = 20 * 1024 * 1024
+  opts: { maxBytesPerChunk?: number; confirmDateConflicts?: (files: IngestFileResult[]) => boolean } = {}
 ): Promise<BulkIngestResponse> {
   const byName = new Map(assignments.map((a) => [a.filename, a]));
 
@@ -164,20 +165,28 @@ export async function gcsIngestChunked(
   const chunks = [
     ...packBySize(
       files.filter((f) => !separate(f)),
-      maxBytesPerChunk
+      opts.maxBytesPerChunk ?? 20 * 1024 * 1024
     ),
     ...files.filter(separate).map((f) => [f]),
   ];
 
   const touched = new Set<Marketplace>();
-  for (const a of assignments) touched.add(a.marketplace);
-
   const allResults: IngestFileResult[] = [];
   for (const chunk of chunks) {
     const chunkAssignments = chunk.map((f) => byName.get(f.name)).filter((a): a is FileAssignment => !!a);
     try {
-      const res = await gcsIngestBulk(brand, startDate, endDate, chunkAssignments, chunk, { sync: false });
+      let res = await gcsIngestBulk(brand, startDate, endDate, chunkAssignments, chunk, { sync: false });
+      const conflicts = res.files.filter((f) => f.status === 'date_conflict');
+      if (conflicts.length && opts.confirmDateConflicts?.(conflicts)) {
+        res = await gcsIngestBulk(brand, startDate, endDate, chunkAssignments, chunk, {
+          sync: false,
+          allowDuplicateDates: true,
+        });
+      }
       allResults.push(...res.files);
+      if (res.files.some((f) => f.status === 'uploaded')) {
+        for (const a of chunkAssignments) touched.add(a.marketplace);
+      }
     } catch (e) {
       // Whole-chunk failure (network, unexpected status) — mark each file in the
       // chunk as an error and keep going so the remaining chunks still upload.

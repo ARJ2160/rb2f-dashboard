@@ -120,8 +120,22 @@ export function useIngestion() {
     setResult(null);
     try {
       const { files, assignments } = prepareBatch(marketplace, slots, uploads);
-      const res = await gcsIngestChunked(brand.trim(), startDate, endDate, assignments, files);
+      const res = await gcsIngestChunked(brand.trim(), startDate, endDate, assignments, files, {
+        confirmDateConflicts: (conflicts) =>
+          window.confirm(
+            [
+              ...conflicts.map((f) => `${f.filename}: ${f.message}`),
+              'Select OK to upload with the selected dates, or Cancel to review them.',
+            ].join('\n\n')
+          ),
+      });
       setResult(res);
+      if (
+        !res.files.some((f) => f.status === 'uploaded') &&
+        res.files.some((f) => f.status === 'date_conflict')
+      ) {
+        return;
+      }
       setUploads({});
       setStep(0);
       // The next batch is usually a different period — make the user confirm its range again.

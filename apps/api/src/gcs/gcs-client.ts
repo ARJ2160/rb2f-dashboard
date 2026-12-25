@@ -34,6 +34,7 @@ export interface GcsObject {
   size: number;
   updated: string;
   contentType?: string;
+  md5Hash?: string;
 }
 
 export class GcsError extends Error {
@@ -236,7 +237,7 @@ export class GcsClient {
         this.objectsUrl({
           prefix,
           maxResults: '1000',
-          fields: 'items(name,generation,size,updated,contentType),nextPageToken',
+          fields: 'items(name,generation,size,updated,contentType,md5Hash),nextPageToken',
           ...(pageToken ? { pageToken } : {}),
         })
       );
@@ -247,6 +248,7 @@ export class GcsClient {
           size: string;
           updated: string;
           contentType?: string;
+          md5Hash?: string;
         }>;
         nextPageToken?: string;
       };
@@ -257,6 +259,7 @@ export class GcsClient {
           size: Number(i.size) || 0,
           updated: i.updated,
           ...(i.contentType ? { contentType: i.contentType } : {}),
+          ...(i.md5Hash ? { md5Hash: i.md5Hash } : {}),
         });
       }
       pageToken = body.nextPageToken;

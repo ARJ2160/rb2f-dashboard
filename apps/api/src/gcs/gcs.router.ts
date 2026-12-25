@@ -215,12 +215,22 @@ gcsRouter.post('/ingest', ingestUpload, async (req, res) => {
     return {
       reportType: findReportType(marketplace, rtId) ?? reportType,
       // Add "_2", "_3" … suffix when multiple files share the same date range.
-      name: buildFilename(brand, rtId, startDate, endDate, f.original, validFiles.length > 1 ? `_${i + 1}` : ''),
+      name: buildFilename(
+        brand,
+        rtId,
+        startDate,
+        endDate,
+        f.original,
+        validFiles.length > 1 ? `_${i + 1}` : ''
+      ),
       buffer: f.buffer,
     };
   });
 
-  const uploadResults = await guard(() => uploadFilesToGcs(brand, ingestFiles), res);
+  const uploadResults = await guard(
+    () => uploadFilesToGcs(brand, ingestFiles, req.body?.allowDuplicateDates === 'true'),
+    res
+  );
 
   // Kick off a background sync so the uploaded files are ingested into the
   // dashboard immediately. We don't wait for it — just return the job id.
@@ -329,7 +339,10 @@ gcsRouter.post('/ingest-bulk', ingestUpload, async (req, res) => {
     throw new HttpError(400, 'None of the uploaded files had a valid report-type assignment.');
   }
 
-  const { results, marketplaces } = await guard(() => uploadBulkToGcs(brand, startDate, endDate, items), res);
+  const { results, marketplaces } = await guard(
+    () => uploadBulkToGcs(brand, startDate, endDate, items, req.body?.allowDuplicateDates === 'true'),
+    res
+  );
 
   // The chunked client uploads the batch across several requests (so no single
   // POST approaches Cloud Run's 32 MiB cap) and suppresses the per-chunk sync,
