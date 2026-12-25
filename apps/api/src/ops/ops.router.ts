@@ -14,7 +14,7 @@ import { z } from 'zod';
 
 import { db } from '../db/client';
 import { dimWarehouse, importBatches } from '../db/schema';
-import type { SheetData } from '../ingestion/sheet-reader';
+import type { SheetData } from '#api/marketplaces/amazon/ingestion/sheet-reader';
 import { parseAmazonWorkbook } from '../lib/parse-pool';
 import { ingestSlots } from '../lib/ingest-slots';
 import { log } from '../lib/logger';

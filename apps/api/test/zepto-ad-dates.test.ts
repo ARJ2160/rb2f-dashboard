@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { adDateReader } from '../src/zepto/ad-dates';
-import { parseCampaign } from '../src/zepto/ingest';
-import type { Sheet } from '../src/zepto/sheet-reader';
+import { adDateReader } from '#api/marketplaces/zepto/ad-dates';
+import { parseCampaign } from '#api/marketplaces/zepto/ingest';
+import type { Sheet } from '#api/marketplaces/zepto/sheet-reader';
 
 // Excel serial for a calendar date (1900 system).
 const serial = (iso: string) => Date.parse(`${iso}T00:00:00Z`) / 86_400_000 + 25569;

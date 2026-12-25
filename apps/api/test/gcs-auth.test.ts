@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 
-import { GcsClient } from '../src/gcs/gcs-client';
+import { GcsClient } from '#api/connectors/gcs/gcs-client';
 
 /** Cloud Run: no key file — the access token comes from the metadata server. */
 test('GcsClient without a key uses the metadata server token', async () => {

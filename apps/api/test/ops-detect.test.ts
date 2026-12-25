@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { readWorkbook } from '../src/ingestion/sheet-reader';
+import { readWorkbook } from '#api/marketplaces/amazon/ingestion/sheet-reader';
 import { detectOpsFile, sniffIdentifier } from '../src/ops/detect';
 
 /** Build a CSV buffer from a header row + data rows (cells with commas are quoted). */

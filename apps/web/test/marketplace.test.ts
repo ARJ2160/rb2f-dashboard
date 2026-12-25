@@ -49,3 +49,45 @@ test('Flipkart ad summaries upload one at a time, then sync once', async () => {
     globalThis.fetch = original;
   }
 });
+
+test('a duplicate-date upload retries and starts sync only after confirmation', async () => {
+  const original = globalThis.fetch;
+  const file = new File(['report'], 'campaign.csv');
+  const assignments = [{ filename: file.name, marketplace: 'zepto' as const, reportType: 'sp_campaign' }];
+  const warning = {
+    filename: file.name,
+    objectName: file.name,
+    size: file.size,
+    status: 'date_conflict',
+    message: 'This exact file already exists for 2026-12-23 to 2026-12-23.',
+  };
+
+  try {
+    for (const confirmed of [false, true]) {
+      const calls: string[] = [];
+      globalThis.fetch = async (input, init) => {
+        if (String(input).endsWith('/sync')) {
+          calls.push('sync');
+          return Response.json({ state: 'running' });
+        }
+        assert.ok(init?.body instanceof FormData);
+        if (init.body.get('allowDuplicateDates') === 'true') {
+          calls.push('confirmed upload');
+          return Response.json({ files: [{ ...warning, status: 'uploaded' }] });
+        }
+        calls.push('date check');
+        return Response.json({ files: [warning] });
+      };
+      const result = await gcsIngestChunked('eatopia', '2026-12-01', '2026-12-23', assignments, [file], {
+        confirmDateConflicts: (conflicts) => {
+          assert.deepEqual(conflicts, [warning]);
+          return confirmed;
+        },
+      });
+      assert.deepEqual(calls, confirmed ? ['date check', 'confirmed upload', 'sync'] : ['date check']);
+      assert.equal(result.files[0]?.status, confirmed ? 'uploaded' : 'date_conflict');
+    }
+  } finally {
+    globalThis.fetch = original;
+  }
+});

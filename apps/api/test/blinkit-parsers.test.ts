@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { idStr, inferDateOrder, num, toISODate } from '#api/ingestion/clean';
-import { detectReport } from '../src/blinkit/ingestion/detect-report';
-import { parseAds } from '../src/blinkit/ingestion/parsers/ads';
-import { parseInventory } from '../src/blinkit/ingestion/parsers/inventory';
-import { parseCampaignMapper, parseSkuMapper } from '../src/blinkit/ingestion/parsers/mappers';
-import { parseSales } from '../src/blinkit/ingestion/parsers/sales';
-import { sheetFromGrid } from '../src/blinkit/ingestion/sheet-grid';
-import { blinkitSyncOrder } from '../src/gcs/paths';
+import { detectReport } from '#api/marketplaces/blinkit/ingestion/detect-report';
+import { parseAds } from '#api/marketplaces/blinkit/ingestion/parsers/ads';
+import { parseInventory } from '#api/marketplaces/blinkit/ingestion/parsers/inventory';
+import { parseCampaignMapper, parseSkuMapper } from '#api/marketplaces/blinkit/ingestion/parsers/mappers';
+import { parseSales } from '#api/marketplaces/blinkit/ingestion/parsers/sales';
+import { sheetFromGrid } from '#api/marketplaces/blinkit/ingestion/sheet-grid';
+import { blinkitSyncOrder } from '#api/connectors/gcs/paths';
 
 test('blinkit cleaning: day-first dates, Excel serials, ₹ numbers, float IDs', () => {
   assert.equal(toISODate('01-10-2026'), '2026-10-01');

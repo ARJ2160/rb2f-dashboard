@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { selectWindows } from '../src/marketplace/performance';
-import { detectFlipkart, parseCampaign as flipkart, parseAdFsn, parseEarnMore } from '../src/flipkart/ingest';
-import { readFlipkartWorkbook } from '../src/flipkart/sheet-reader';
-import { parseCampaign as myntra, parseProduct } from '../src/myntra/ingest';
-import { readMyntraWorkbook } from '../src/myntra/sheet-reader';
+import { selectWindows } from '#api/marketplaces/retail/performance';
+import { detectFlipkart, parseCampaign as flipkart, parseAdFsn, parseEarnMore } from '#api/marketplaces/flipkart/ingest';
+import { readFlipkartWorkbook } from '#api/marketplaces/flipkart/sheet-reader';
+import { parseCampaign as myntra, parseProduct } from '#api/marketplaces/myntra/ingest';
+import { readMyntraWorkbook } from '#api/marketplaces/myntra/sheet-reader';
 
 const file = 'campaign_20261201_20261220.csv';
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { readWorkbook } from '../src/ingestion/sheet-reader';
+import { readWorkbook } from '#api/marketplaces/amazon/ingestion/sheet-reader';
 import {
   buildTitleIndex,
   channelFromAdProduct,
@@ -15,9 +15,9 @@ import {
   toClassicByChannel,
   toUtf8Csv,
   warehouseNameDates,
-} from '../src/gcs/warehouse';
-import { normalizePlacement } from '../src/ingestion/parsers/placement';
-import { syncOrder } from '../src/gcs/paths';
+} from '#api/marketplaces/amazon/ingestion/warehouse';
+import { normalizePlacement } from '#api/marketplaces/amazon/ingestion/parsers/placement';
+import { syncOrder } from '#api/connectors/gcs/paths';
 
 // Headers exactly as in the warehouse exports (adyaorganics, April 2026).
 const CAMPAIGN_H =

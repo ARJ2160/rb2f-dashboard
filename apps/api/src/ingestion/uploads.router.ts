@@ -12,8 +12,8 @@ import { profileIdSchema } from '../lib/params';
 import { cleanFilename, looksLikeSpreadsheet, receiveFiles } from '../lib/upload-files';
 import { HttpError } from '../middleware/error-handler';
 import { requestUser } from '../middleware/rate-limit';
-import { markDimsStale, rebuildCampaignDims } from '../reports/dims';
-import { ingestFile } from './ingest.service';
+import { markDimsStale, rebuildCampaignDims } from '#api/marketplaces/amazon/reports/dims';
+import { ingestFile } from '#api/marketplaces/amazon/ingestion/ingest.service';
 
 export const uploadsRouter = Router();
 

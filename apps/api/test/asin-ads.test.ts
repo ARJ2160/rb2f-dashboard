@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { parseAdvertisedProduct } from '../src/ingestion/parsers/advertised-product';
-import { parseSbAttributed } from '../src/ingestion/parsers/sb-attributed';
+import { parseAdvertisedProduct } from '#api/marketplaces/amazon/ingestion/parsers/advertised-product';
+import { parseSbAttributed } from '#api/marketplaces/amazon/ingestion/parsers/sb-attributed';
 
 const ctx = { nameDates: null, preamble: [] };
 

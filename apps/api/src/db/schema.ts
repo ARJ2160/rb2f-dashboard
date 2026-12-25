@@ -558,28 +558,28 @@ export const appUsers = pgTable('app_users', {
 });
 
 // ── Blinkit (bk_* tables) ──
-export * from '../blinkit/schema';
+export * from '#api/marketplaces/blinkit/schema';
 
 // ── Swiggy Instamart (im_* tables) ──
-export * from '../instamart/schema';
+export * from '#api/marketplaces/instamart/schema';
 
 // ── Zepto (zp_* tables) ──
-export * from '../zepto/schema';
+export * from '#api/marketplaces/zepto/schema';
 
 // ── Flipkart (fk_* tables) ──
-export * from '../flipkart/schema';
+export * from '#api/marketplaces/flipkart/schema';
 
 // ── Myntra (my_* tables) ──
-export * from '../myntra/schema';
+export * from '#api/marketplaces/myntra/schema';
 
 // ── Nykaa (nk_* tables) ──
-export * from '../nykaa/schema';
+export * from '#api/marketplaces/nykaa/schema';
 
 // ── Firstcry (fc_* tables) ──
-export * from '../firstcry/schema';
+export * from '#api/marketplaces/firstcry/schema';
 
 // ── Meesho (me_* tables) ──
-export * from '../meesho/schema';
+export * from '#api/marketplaces/meesho/schema';
 
 // ── Amazon Inventory / PO / Shipment (brands, dim_warehouse, vc_* / sc_*) ──
 export * from '../ops/schema';

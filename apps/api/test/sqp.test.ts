@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { detectReportType } from '../src/ingestion/detect-report';
+import { detectReportType } from '#api/marketplaces/amazon/ingestion/detect-report';
 import {
   parseSearchQueryPerformance,
   periodFromName,
   periodFromPreamble,
   rekeyTwoRowHeader,
-} from '../src/ingestion/parsers/search-query-performance';
-import { readWorkbook } from '../src/ingestion/sheet-reader';
-import { decideHarvest, isAsinTerm } from '../src/reports/harvest-rules';
-import { compareBy, scoreQuery, type SqpCounts } from '../src/reports/sqp-scoring';
+} from '#api/marketplaces/amazon/ingestion/parsers/search-query-performance';
+import { readWorkbook } from '#api/marketplaces/amazon/ingestion/sheet-reader';
+import { decideHarvest, isAsinTerm } from '#api/marketplaces/amazon/reports/harvest-rules';
+import { compareBy, scoreQuery, type SqpCounts } from '#api/marketplaces/amazon/reports/sqp-scoring';
 
 const FLAT_HEADER =
   'Search Query,Search Query Score,Search Query Volume,Impressions: Total Count,Impressions: Brand Count,Impressions: Brand Share %,Clicks: Total Count,Clicks: Click Rate %,Clicks: Brand Count,Cart Adds: Total Count,Cart Adds: Brand Count,Purchases: Total Count,Purchases: Brand Count,Reporting Date';

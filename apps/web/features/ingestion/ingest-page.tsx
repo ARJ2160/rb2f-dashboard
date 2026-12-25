@@ -508,13 +508,19 @@ export default function IngestPage() {
             {result.files.map((f) => (
               <li key={f.objectName} className="flex items-start gap-2 text-sm">
                 <span
-                  className={`mt-0.5 shrink-0 ${f.status === 'uploaded' ? 'text-success' : 'text-error'}`}
+                  className={`mt-0.5 shrink-0 ${f.status === 'uploaded' ? 'text-success' : f.status === 'date_conflict' ? 'text-warning' : 'text-error'}`}
                 >
-                  {f.status === 'uploaded' ? '✓' : '✗'}
+                  {f.status === 'uploaded' ? '✓' : f.status === 'date_conflict' ? '!' : '✗'}
                 </span>
                 <span className="flex-1">
                   <span className="font-mono text-xs">{f.objectName}</span>
-                  {f.message && <span className="ml-2 text-xs text-error">{f.message}</span>}
+                  {f.message && (
+                    <span
+                      className={`ml-2 text-xs ${f.status === 'date_conflict' ? 'text-warning' : 'text-error'}`}
+                    >
+                      {f.message}
+                    </span>
+                  )}
                 </span>
               </li>
             ))}

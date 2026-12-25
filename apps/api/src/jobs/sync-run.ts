@@ -7,8 +7,8 @@
  *   bun src/jobs/sync-run.ts <brand> [marketplace] [force]
  */
 import { sqlClient } from '../db/client';
-import { startSync } from '../gcs/gcs-sync.service';
-import { MARKETPLACES, type Marketplace } from '../gcs/paths';
+import { startSync } from '#api/connectors/gcs/gcs-sync.service';
+import { MARKETPLACES, type Marketplace } from '@dash/shared';
 import { log } from '../lib/logger';
 
 const brand = (process.env.SYNC_BRAND ?? process.argv[2] ?? '').trim();

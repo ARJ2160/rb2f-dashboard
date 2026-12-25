@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as XLSX from 'xlsx';
-import { readMeeshoWorkbook } from '../src/meesho/sheet-reader';
-import { detectMeesho, parseBr, parseOrders } from '../src/meesho/ingest';
+import { readMeeshoWorkbook } from '#api/marketplaces/meesho/sheet-reader';
+import { detectMeesho, parseBr, parseOrders } from '#api/marketplaces/meesho/ingest';
 
 const headers = [
   'Reason for Credit Entry',

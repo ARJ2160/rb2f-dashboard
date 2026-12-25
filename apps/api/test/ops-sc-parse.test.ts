@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { readWorkbook } from '../src/ingestion/sheet-reader';
+import { readWorkbook } from '#api/marketplaces/amazon/ingestion/sheet-reader';
 import {
   parseFbaInventory,
   parseLedgerSummary,
