@@ -8,7 +8,7 @@ import { parseInventory } from '#api/marketplaces/blinkit/ingestion/parsers/inve
 import { parseCampaignMapper, parseSkuMapper } from '#api/marketplaces/blinkit/ingestion/parsers/mappers';
 import { parseSales } from '#api/marketplaces/blinkit/ingestion/parsers/sales';
 import { sheetFromGrid } from '#api/marketplaces/blinkit/ingestion/sheet-grid';
-import { blinkitSyncOrder } from '../src/gcs/paths';
+import { blinkitSyncOrder } from '#api/connectors/gcs/paths';
 
 test('blinkit cleaning: day-first dates, Excel serials, ₹ numbers, float IDs', () => {
   assert.equal(toISODate('01-10-2026'), '2026-10-01');

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { buildFilename, findReportType, objectName } from '../src/gcs/gcs-ingest';
+import { buildFilename, findReportType, objectName } from '#api/connectors/gcs/gcs-ingest';
 import { detectZepto, parseCityAds } from '#api/marketplaces/zepto/ingest';
 import { readZeptoWorkbook } from '#api/marketplaces/zepto/sheet-reader';
 

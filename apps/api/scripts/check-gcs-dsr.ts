@@ -3,8 +3,8 @@ import { once } from 'node:events';
 import { createApp } from '#api/app';
 import { env } from '#api/config/env';
 import { sqlClient } from '#api/db/client';
-import { GcsClient } from '#api/gcs/gcs-client';
-import { startSync } from '#api/gcs/gcs-sync.service';
+import { GcsClient } from '#api/connectors/gcs/gcs-client';
+import { startSync } from '#api/connectors/gcs/gcs-sync.service';
 import { checkDaily, markets, sampleReports } from './daily-dsr';
 
 // Run only inside an isolated test process with its own disposable database.

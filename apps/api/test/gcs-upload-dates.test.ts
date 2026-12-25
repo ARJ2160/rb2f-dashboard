@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 
-import { GcsClient } from '../src/gcs/gcs-client';
-import { uploadBulkToGcs } from '../src/gcs/gcs-ingest';
+import { GcsClient } from '#api/connectors/gcs/gcs-client';
+import { uploadBulkToGcs } from '#api/connectors/gcs/gcs-ingest';
 
 test('identical bytes under a different date pause the upload, while day corrections work', async () => {
   const original = globalThis.fetch;

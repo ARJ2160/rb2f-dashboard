@@ -1,7 +1,7 @@
 import { createApp } from './app';
 import { env } from './config/env';
 import { sqlClient } from './db/client';
-import { startAutoSync, stopSyncs } from './gcs/gcs-sync.service';
+import { startAutoSync, stopSyncs } from '#api/connectors/gcs/gcs-sync.service';
 import { log } from './lib/logger';
 
 const server = createApp().listen(env.PORT, () => {

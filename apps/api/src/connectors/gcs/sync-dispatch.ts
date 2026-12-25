@@ -1,4 +1,4 @@
-import { env } from '../config/env';
+import { env } from '#api/config/env';
 import { GcsError } from './gcs-client';
 import type { Marketplace } from './paths';
 

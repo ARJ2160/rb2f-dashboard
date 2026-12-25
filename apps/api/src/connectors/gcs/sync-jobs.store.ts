@@ -1,8 +1,8 @@
 import type { GcsFileResult, GcsSyncJob } from '@dash/shared';
 import { and, desc, eq } from 'drizzle-orm';
 
-import { db } from '../db/client';
-import { syncJobs } from '../db/schema';
+import { db } from '#api/db/client';
+import { syncJobs } from '#api/db/schema';
 import type { Marketplace } from './paths';
 
 /**

@@ -12,7 +12,7 @@
 
 import { createHash } from 'node:crypto';
 
-import { env } from '../config/env';
+import { env } from '#api/config/env';
 import { resolveBlinkitAdReportType } from '#api/marketplaces/blinkit/ingestion/ad-report-type';
 import { fileDateRange } from '#api/ingestion/clean';
 import { buildFilename } from '#api/ingestion/filename';

@@ -17,7 +17,7 @@ import {
   warehouseNameDates,
 } from '#api/marketplaces/amazon/ingestion/warehouse';
 import { normalizePlacement } from '#api/marketplaces/amazon/ingestion/parsers/placement';
-import { syncOrder } from '../src/gcs/paths';
+import { syncOrder } from '#api/connectors/gcs/paths';
 
 // Headers exactly as in the warehouse exports (adyaorganics, April 2026).
 const CAMPAIGN_H =

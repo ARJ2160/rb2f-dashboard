@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createVerify, generateKeyPairSync } from 'node:crypto';
 import { test } from 'node:test';
 
-import { signJwt } from '../src/gcs/gcs-client';
+import { signJwt } from '#api/connectors/gcs/gcs-client';
 import {
   brandFoldersFromPrefixes,
   brandSlug,
@@ -11,7 +11,7 @@ import {
   marketplacePrefix,
   relativeName,
   syncOrder,
-} from '../src/gcs/paths';
+} from '#api/connectors/gcs/paths';
 
 test('brand folders: trims stray spaces, skips internal folders, prefixes the profile', () => {
   const brands = brandFoldersFromPrefixes([
@@ -93,7 +93,7 @@ test('service-account JWT is RS256-signed with the read-only scope', () => {
 
 test('GcsClient: token exchange, paginated listing, generation-pinned download', async () => {
   const { createServer } = await import('node:http');
-  const { GcsClient } = await import('../src/gcs/gcs-client');
+  const { GcsClient } = await import('#api/connectors/gcs/gcs-client');
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const seen: string[] = [];
   let tokens = 0;
@@ -176,7 +176,7 @@ test('GcsClient: token exchange, paginated listing, generation-pinned download',
 });
 
 test('brand marker object name: <brand>/.keep', async () => {
-  const { brandMarkerObject, BRAND_MARKER_OBJECT } = await import('../src/gcs/gcs-ingest');
+  const { brandMarkerObject, BRAND_MARKER_OBJECT } = await import('#api/connectors/gcs/gcs-ingest');
   assert.equal(BRAND_MARKER_OBJECT, '.keep');
   assert.equal(brandMarkerObject('eatopia'), 'eatopia/.keep');
 });
@@ -192,7 +192,7 @@ test('a created brand marker surfaces the brand folder in the picker', () => {
 
 test('GcsClient.upload: POSTs bytes to the upload endpoint and returns the new generation', async () => {
   const { createServer } = await import('node:http');
-  const { GcsClient } = await import('../src/gcs/gcs-client');
+  const { GcsClient } = await import('#api/connectors/gcs/gcs-client');
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   let received: { name: string | null; method: string; body: string } | null = null;
   const server = createServer((req, res) => {
@@ -243,7 +243,7 @@ test('GcsClient.upload: POSTs bytes to the upload endpoint and returns the new g
 });
 
 test('blinkit ads upload resolves to its native ads_sales subtype', async () => {
-  const { resolveBlinkitAdReportType } = await import('../src/gcs/gcs-ingest');
+  const { resolveBlinkitAdReportType } = await import('#api/connectors/gcs/gcs-ingest');
 
   // By file-name token (native exports: <brand>_<sub>_<dates>.csv).
   assert.equal(
@@ -275,7 +275,7 @@ test('blinkit ads upload resolves to its native ads_sales subtype', async () => 
 
 test('GcsClient.deleteObject: DELETEs the object; 404 is treated as already gone', async () => {
   const { createServer } = await import('node:http');
-  const { GcsClient } = await import('../src/gcs/gcs-client');
+  const { GcsClient } = await import('#api/connectors/gcs/gcs-client');
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const seen: string[] = [];
   const keepPath = `/storage/v1/b/bkt/o/${encodeURIComponent('acme/.keep')}`;

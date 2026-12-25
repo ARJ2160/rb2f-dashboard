@@ -14,7 +14,7 @@ import { opsRouter } from './ops/ops.router';
 import { productsRouter } from './products/products.router';
 import { scRouter } from './ops/sc/sc.router';
 import { sqlClient } from './db/client';
-import { gcsRouter } from './gcs/gcs.router';
+import { gcsRouter } from '#api/connectors/gcs/gcs.router';
 import { uploadsRouter } from './ingestion/uploads.router';
 import { log } from './lib/logger';
 import { errorHandler, notFound } from './middleware/error-handler';
