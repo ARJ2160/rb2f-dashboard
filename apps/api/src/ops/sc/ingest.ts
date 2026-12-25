@@ -1,8 +1,8 @@
 import type { OpsFileType } from '@dash/shared';
 
 import type { Tx } from '../../db/client';
-import type { ParseContext } from '../../ingestion/parsers/types';
-import type { SheetData } from '../../ingestion/sheet-reader';
+import type { ParseContext } from '#api/marketplaces/amazon/ingestion/parsers/types';
+import type { SheetData } from '#api/marketplaces/amazon/ingestion/sheet-reader';
 import {
   parseFbaInventory,
   parseLedgerDetail,

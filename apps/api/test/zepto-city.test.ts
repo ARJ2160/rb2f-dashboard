@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { buildFilename, findReportType, objectName } from '../src/gcs/gcs-ingest';
-import { detectZepto, parseCityAds } from '../src/zepto/ingest';
-import { readZeptoWorkbook } from '../src/zepto/sheet-reader';
+import { detectZepto, parseCityAds } from '#api/marketplaces/zepto/ingest';
+import { readZeptoWorkbook } from '#api/marketplaces/zepto/sheet-reader';
 
 const header = 'CityName,BrandID,BrandName,Atc,Clicks,Cpm,Impressions,Orders,Other_skus,Revenue,Roas,Robas,Same_skus,Spend';
 const sheet = (csv: string) => readZeptoWorkbook(Buffer.from(csv), 'city.csv')[0]!;

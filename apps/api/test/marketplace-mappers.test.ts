@@ -2,16 +2,16 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as XLSX from 'xlsx';
 
-import { detectFirstcry, parseSkuMapper as firstcryMapper } from '../src/firstcry/ingest';
-import { readFirstcryWorkbook } from '../src/firstcry/sheet-reader';
-import { detectMeesho, ingestMeeshoFile, parseSkuMapper as meeshoMapper } from '../src/meesho/ingest';
-import { readMeeshoWorkbook } from '../src/meesho/sheet-reader';
-import { detectMyntra, parseStyleMapper, parseTotalSales } from '../src/myntra/ingest';
-import { readMyntraWorkbook } from '../src/myntra/sheet-reader';
-import { detectNykaa, parseSkuMapper as nykaaMapper, parseSales } from '../src/nykaa/ingest';
-import { readNykaaWorkbook } from '../src/nykaa/sheet-reader';
-import { dimensionLoader } from '../src/marketplace/dimensions';
-import { parseCampaignMapper, styleSkuAliases } from '../src/marketplace/mappers';
+import { detectFirstcry, parseSkuMapper as firstcryMapper } from '#api/marketplaces/firstcry/ingest';
+import { readFirstcryWorkbook } from '#api/marketplaces/firstcry/sheet-reader';
+import { detectMeesho, ingestMeeshoFile, parseSkuMapper as meeshoMapper } from '#api/marketplaces/meesho/ingest';
+import { readMeeshoWorkbook } from '#api/marketplaces/meesho/sheet-reader';
+import { detectMyntra, parseStyleMapper, parseTotalSales } from '#api/marketplaces/myntra/ingest';
+import { readMyntraWorkbook } from '#api/marketplaces/myntra/sheet-reader';
+import { detectNykaa, parseSkuMapper as nykaaMapper, parseSales } from '#api/marketplaces/nykaa/ingest';
+import { readNykaaWorkbook } from '#api/marketplaces/nykaa/sheet-reader';
+import { dimensionLoader } from '#api/marketplaces/retail/dimensions';
+import { parseCampaignMapper, styleSkuAliases } from '#api/marketplaces/retail/mappers';
 
 function workbook(rows: unknown[][], sheet = 'Sheet1'): Buffer {
   const book = XLSX.utils.book_new();

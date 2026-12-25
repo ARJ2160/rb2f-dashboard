@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { parseDateCell, plausible } from '../../lib/dates';
 import { hasColumn, num, pick, str, type Row } from '../../lib/values';
-import type { ParseContext } from '../../ingestion/parsers/types';
+import type { ParseContext } from '#api/marketplaces/amazon/ingestion/parsers/types';
 
 /**
  * Seller Central parsers. Each maps raw rows to records that match the sc_*

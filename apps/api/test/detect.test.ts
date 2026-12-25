@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { detectByHeaders, detectByName, detectReportType } from '../src/ingestion/detect-report';
+import { detectByHeaders, detectByName, detectReportType } from '#api/marketplaces/amazon/ingestion/detect-report';
 
 // Header sets copied from real Amazon India exports (YPLAYZ sample workbook).
 const BUSINESS = [

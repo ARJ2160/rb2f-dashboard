@@ -5,11 +5,11 @@ import { retailMarkets, retailReports, type RetailMarket } from '@dash/shared';
 import { createApp } from '../src/app';
 import { env } from '../src/config/env';
 import { sqlClient } from '../src/db/client';
-import { ingestFlipkartFile } from '../src/flipkart/ingest';
-import { ingestMyntraFile } from '../src/myntra/ingest';
-import { ingestFirstcryFile } from '../src/firstcry/ingest';
-import { ingestMeeshoFile } from '../src/meesho/ingest';
-import { ingestNykaaFile } from '../src/nykaa/ingest';
+import { ingestFlipkartFile } from '#api/marketplaces/flipkart/ingest';
+import { ingestMyntraFile } from '#api/marketplaces/myntra/ingest';
+import { ingestFirstcryFile } from '#api/marketplaces/firstcry/ingest';
+import { ingestMeeshoFile } from '#api/marketplaces/meesho/ingest';
+import { ingestNykaaFile } from '#api/marketplaces/nykaa/ingest';
 
 const url = new URL(env.DATABASE_URL);
 assert.equal(url.hostname, '127.0.0.1');

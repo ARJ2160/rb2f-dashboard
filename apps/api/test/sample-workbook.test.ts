@@ -9,10 +9,10 @@ import path from 'node:path';
 import { test } from 'node:test';
 
 import { datesFromFilename } from '../src/lib/dates';
-import { detectReportType } from '../src/ingestion/detect-report';
-import { parseBusinessReport } from '../src/ingestion/parsers/business-report';
-import { parseCampaignReport } from '../src/ingestion/parsers/campaign';
-import { readWorkbook } from '../src/ingestion/sheet-reader';
+import { detectReportType } from '#api/marketplaces/amazon/ingestion/detect-report';
+import { parseBusinessReport } from '#api/marketplaces/amazon/ingestion/parsers/business-report';
+import { parseCampaignReport } from '#api/marketplaces/amazon/ingestion/parsers/campaign';
+import { readWorkbook } from '#api/marketplaces/amazon/ingestion/sheet-reader';
 
 const file = process.env.SAMPLE_XLSX;
 

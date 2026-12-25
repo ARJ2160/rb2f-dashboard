@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { detectByHeaders } from '../src/ingestion/detect-report';
-import { parseAsinMapper } from '../src/ingestion/parsers/asin-mapper';
-import { parseVendorCentral } from '../src/ingestion/parsers/vendor-central';
-import { readWorkbook } from '../src/ingestion/sheet-reader';
+import { detectByHeaders } from '#api/marketplaces/amazon/ingestion/detect-report';
+import { parseAsinMapper } from '#api/marketplaces/amazon/ingestion/parsers/asin-mapper';
+import { parseVendorCentral } from '#api/marketplaces/amazon/ingestion/parsers/vendor-central';
+import { readWorkbook } from '#api/marketplaces/amazon/ingestion/sheet-reader';
 
 const noCtx = { nameDates: null, preamble: [] };
 

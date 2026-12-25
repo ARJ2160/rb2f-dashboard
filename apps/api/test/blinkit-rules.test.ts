@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adsRow, salesRow } from '#api/blinkit/reports/queries';
+import { adsRow, salesRow } from '#api/marketplaces/blinkit/reports/queries';
 
 import {
   blank,

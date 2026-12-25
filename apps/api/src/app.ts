@@ -2,14 +2,14 @@ import express from 'express';
 import helmet from 'helmet';
 
 import { env } from './config/env';
-import { blinkitRouter } from './blinkit/blinkit.router';
-import { instamartRouter } from './instamart/instamart.router';
-import { zeptoRouter } from './zepto/zepto.router';
-import { flipkartRouter } from './flipkart/flipkart.router';
-import { myntraRouter } from './myntra/myntra.router';
-import { nykaaRouter } from './nykaa/nykaa.router';
-import { firstcryRouter } from './firstcry/firstcry.router';
-import { meeshoRouter } from './meesho/meesho.router';
+import { blinkitRouter } from '#api/marketplaces/blinkit/blinkit.router';
+import { instamartRouter } from '#api/marketplaces/instamart/instamart.router';
+import { zeptoRouter } from '#api/marketplaces/zepto/zepto.router';
+import { flipkartRouter } from '#api/marketplaces/flipkart/flipkart.router';
+import { myntraRouter } from '#api/marketplaces/myntra/myntra.router';
+import { nykaaRouter } from '#api/marketplaces/nykaa/nykaa.router';
+import { firstcryRouter } from '#api/marketplaces/firstcry/firstcry.router';
+import { meeshoRouter } from '#api/marketplaces/meesho/meesho.router';
 import { opsRouter } from './ops/ops.router';
 import { productsRouter } from './products/products.router';
 import { scRouter } from './ops/sc/sc.router';
@@ -20,8 +20,8 @@ import { log } from './lib/logger';
 import { errorHandler, notFound } from './middleware/error-handler';
 import { rateLimit } from './middleware/rate-limit';
 import { retailMarkets } from '@dash/shared';
-import { retailRouter } from './marketplace/router';
-import { reportsRouter } from './reports/reports.router';
+import { retailRouter } from '#api/marketplaces/retail/router';
+import { reportsRouter } from '#api/marketplaces/amazon/reports/reports.router';
 
 const MINUTE = 60_000;
 

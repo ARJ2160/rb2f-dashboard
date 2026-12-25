@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as XLSX from 'xlsx';
 
-import { detectFlipkart, parseFsnMapper, parseTraffic } from '../src/flipkart/ingest';
-import { readFlipkartWorkbook } from '../src/flipkart/sheet-reader';
+import { detectFlipkart, parseFsnMapper, parseTraffic } from '#api/marketplaces/flipkart/ingest';
+import { readFlipkartWorkbook } from '#api/marketplaces/flipkart/sheet-reader';
 
 function readSheet(rows: (string | number)[][]) {
   const wb = XLSX.utils.book_new();

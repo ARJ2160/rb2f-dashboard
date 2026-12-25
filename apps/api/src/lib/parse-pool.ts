@@ -1,9 +1,9 @@
 import { Worker } from 'node:worker_threads';
 
-import type { SheetData as BlinkitSheetData } from '../blinkit/ingestion/sheet-grid';
-import { readBlinkitWorkbook } from '../blinkit/ingestion/sheet-reader';
-import { readInstamartWorkbook, type Sheet as InstamartSheet } from '../instamart/sheet-reader';
-import { readWorkbook, type SheetData } from '../ingestion/sheet-reader';
+import type { SheetData as BlinkitSheetData } from '#api/marketplaces/blinkit/ingestion/sheet-grid';
+import { readBlinkitWorkbook } from '#api/marketplaces/blinkit/ingestion/sheet-reader';
+import { readInstamartWorkbook, type Sheet as InstamartSheet } from '#api/marketplaces/instamart/sheet-reader';
+import { readWorkbook, type SheetData } from '#api/marketplaces/amazon/ingestion/sheet-reader';
 import { env } from '../config/env';
 import { log } from './logger';
 

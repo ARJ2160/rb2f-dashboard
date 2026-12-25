@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { pickAdWindows, type AdWindow } from '../src/zepto/ad-windows';
+import { pickAdWindows, type AdWindow } from '#api/marketplaces/zepto/ad-windows';
 
 const w = (from: string, to: string, channel = 'sp'): AdWindow => ({ channel, from, to });
 const sorted = (xs: ReturnType<typeof pickAdWindows>) =>

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { parseBusinessReport } from '../src/ingestion/parsers/business-report';
-import { parseCampaignReport } from '../src/ingestion/parsers/campaign';
-import { parseVendorCentral } from '../src/ingestion/parsers/vendor-central';
+import { parseBusinessReport } from '#api/marketplaces/amazon/ingestion/parsers/business-report';
+import { parseCampaignReport } from '#api/marketplaces/amazon/ingestion/parsers/campaign';
+import { parseVendorCentral } from '#api/marketplaces/amazon/ingestion/parsers/vendor-central';
 
 const oneDay = { nameDates: { from: '2026-04-10', to: '2026-04-10' }, preamble: [] };
 const range = { nameDates: { from: '2026-04-01', to: '2026-04-30' }, preamble: [] };

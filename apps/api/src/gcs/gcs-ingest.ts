@@ -13,7 +13,7 @@
 import { createHash } from 'node:crypto';
 
 import { env } from '../config/env';
-import { resolveBlinkitAdReportType } from '#api/blinkit/ingestion/ad-report-type';
+import { resolveBlinkitAdReportType } from '#api/marketplaces/blinkit/ingestion/ad-report-type';
 import { fileDateRange } from '#api/ingestion/clean';
 import { buildFilename } from '#api/ingestion/filename';
 import { GcsClient, GcsError, READ_WRITE_SCOPE } from './gcs-client';

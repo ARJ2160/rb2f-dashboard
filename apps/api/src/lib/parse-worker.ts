@@ -1,8 +1,8 @@
 import { parentPort } from 'node:worker_threads';
 
-import { readBlinkitWorkbook } from '../blinkit/ingestion/sheet-reader';
-import { readInstamartWorkbook } from '../instamart/sheet-reader';
-import { readWorkbook } from '../ingestion/sheet-reader';
+import { readBlinkitWorkbook } from '#api/marketplaces/blinkit/ingestion/sheet-reader';
+import { readInstamartWorkbook } from '#api/marketplaces/instamart/sheet-reader';
+import { readWorkbook } from '#api/marketplaces/amazon/ingestion/sheet-reader';
 
 /**
  * Parse worker: runs the synchronous SheetJS parse OFF the API's event loop.

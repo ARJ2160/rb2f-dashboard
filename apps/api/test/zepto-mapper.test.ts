@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { detectZepto, ingestZeptoFile, parseCampaignMapper, parseSkuMapper } from '../src/zepto/ingest';
-import { readZeptoWorkbook, type Sheet } from '../src/zepto/sheet-reader';
-import { resolveSkuNames } from '../src/zepto/sku-names';
+import { detectZepto, ingestZeptoFile, parseCampaignMapper, parseSkuMapper } from '#api/marketplaces/zepto/ingest';
+import { readZeptoWorkbook, type Sheet } from '#api/marketplaces/zepto/sheet-reader';
+import { resolveSkuNames } from '#api/marketplaces/zepto/sku-names';
 
 // Client layout: A-B is CampaignName → SKU Name, E-F is the real Campaign → Category table.
 const clientMapper: Sheet = {

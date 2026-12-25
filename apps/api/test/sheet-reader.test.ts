@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { parseVendorCentral } from '../src/ingestion/parsers/vendor-central';
-import { readWorkbook } from '../src/ingestion/sheet-reader';
+import { parseVendorCentral } from '#api/marketplaces/amazon/ingestion/parsers/vendor-central';
+import { readWorkbook } from '#api/marketplaces/amazon/ingestion/sheet-reader';
 
 test('CSV: metadata lines skipped, header found, D/M/Y dates not US-guessed', () => {
   const csv = [

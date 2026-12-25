@@ -6,8 +6,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { detectReportType } from '../src/ingestion/detect-report';
-import { parseAsinMapper } from '../src/ingestion/parsers/asin-mapper';
+import { detectReportType } from '#api/marketplaces/amazon/ingestion/detect-report';
+import { parseAsinMapper } from '#api/marketplaces/amazon/ingestion/parsers/asin-mapper';
 
 const CASES: Array<[string, string[], string]> = [
   [

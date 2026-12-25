@@ -1,14 +1,14 @@
 import type { FileUploadResult, Marketplace } from '@dash/shared';
 import { ingestSlots } from '#api/lib/ingest-slots';
-import { ingestBlinkitFile } from '#api/blinkit/ingestion/ingest';
-import { ingestInstamartFile } from '#api/instamart/ingest';
-import { ingestZeptoFile } from '#api/zepto/ingest';
-import { ingestFlipkartFile } from '#api/flipkart/ingest';
-import { ingestMyntraFile } from '#api/myntra/ingest';
-import { ingestNykaaFile } from '#api/nykaa/ingest';
-import { ingestFirstcryFile } from '#api/firstcry/ingest';
-import { ingestMeeshoFile } from '#api/meesho/ingest';
-import { ingestWarehouseFile } from '#api/gcs/warehouse-ingest';
+import { ingestBlinkitFile } from '#api/marketplaces/blinkit/ingestion/ingest';
+import { ingestInstamartFile } from '#api/marketplaces/instamart/ingest';
+import { ingestZeptoFile } from '#api/marketplaces/zepto/ingest';
+import { ingestFlipkartFile } from '#api/marketplaces/flipkart/ingest';
+import { ingestMyntraFile } from '#api/marketplaces/myntra/ingest';
+import { ingestNykaaFile } from '#api/marketplaces/nykaa/ingest';
+import { ingestFirstcryFile } from '#api/marketplaces/firstcry/ingest';
+import { ingestMeeshoFile } from '#api/marketplaces/meesho/ingest';
+import { ingestWarehouseFile } from '#api/marketplaces/amazon/ingestion/warehouse-ingest';
 
 export type SheetResult = Omit<FileUploadResult, 'reportType'> & { reportType?: string | undefined };
 const processors = {

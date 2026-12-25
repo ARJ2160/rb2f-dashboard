@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { parseCampaignMapper } from '../src/ingestion/parsers/campaign-mapper';
-import { parseOrderReport } from '../src/ingestion/parsers/order-report';
-import { normalizePlacement, parsePlacements } from '../src/ingestion/parsers/placement';
-import { parseSearchTerms } from '../src/ingestion/parsers/search-term';
-import { parseVendorCentral } from '../src/ingestion/parsers/vendor-central';
+import { parseCampaignMapper } from '#api/marketplaces/amazon/ingestion/parsers/campaign-mapper';
+import { parseOrderReport } from '#api/marketplaces/amazon/ingestion/parsers/order-report';
+import { normalizePlacement, parsePlacements } from '#api/marketplaces/amazon/ingestion/parsers/placement';
+import { parseSearchTerms } from '#api/marketplaces/amazon/ingestion/parsers/search-term';
+import { parseVendorCentral } from '#api/marketplaces/amazon/ingestion/parsers/vendor-central';
 
 const ctx = { nameDates: null, preamble: [] };
 
